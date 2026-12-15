@@ -165,3 +165,5 @@ Every decision made in this project, in order, with the reason. Updated and comm
 ## Prompt 15 (continued) — fix found in the live test
 
 - **D113. A PRD agent can write its PRD to files and give only a summary as its final message.** The first live run showed this: the Product architect wrote `docs/PRD-part1.md` and `part2`, and its final message was a summary. The pipeline had saved only the summary, so the agents after it did not get the real PRD. Now the `.md` files that an agent wrote are its PRD, and the final message is used only if it wrote none (`save_prd` in `pipeline.py`).
+- **D114. A second bug in the same area:** after D113 the PRD was in a subfolder, and the pipeline looked for `.md` files only at the top of `prds/`. The 3 agents of the parallel stage got no Product PRD, and said so. The lookup now searches all subfolders, and a test with a fake agent checks that the PRD reaches the backend and the orchestrator. *Found by watching the live page.*
+- **D115. The pipeline adds a "no questions" instruction to each PRD agent's task.** *Why: no person can answer inside a run. The agents then use their defaults and write them as assumptions.*

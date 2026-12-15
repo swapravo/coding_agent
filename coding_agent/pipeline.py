@@ -28,6 +28,11 @@ PRD_FILE = {  # agent -> file in <run>/prds/
     "data_modelling": "02_data_prd.md",
     "orchestrator": "03_reconciliation_prd.md",
 }
+NO_QUESTIONS = (
+    "\n\nNo person can answer questions in this run. Do not ask questions. "
+    "Where you would ask, use the default that you would offer, and write it as an ASSUMPTION in the PRD. "
+    "Write the PRD to files in the workspace with write_file."
+)
 TASKS = {
     "product_architect": "Write the Product PRD for the request below.\n\n<request>\n{request}\n</request>",
     "backend": "Write the Backend PRD. Use the Product PRD below.",
@@ -92,8 +97,8 @@ def run_pipeline(
                 message = build_user_message(CODER_TASK, [prds])
                 workspace = run_dir / "app"
             else:
-                task = TASKS[agent].format(request=request.strip())
-                message = build_user_message(task, [prds] if any(prds.glob("*.md")) else [])
+                task = TASKS[agent].format(request=request.strip()) + NO_QUESTIONS
+                message = build_user_message(task, [prds] if any(prds.rglob("*.md")) else [])
                 workspace = run_dir / "work" / agent
             result = loop.run_agent(spec, message, workspace, client=client, model=model, compat=compat,
                                     max_turns=max_turns, max_tokens=max_tokens, cancel=cancel, on_event=agent_emit)
