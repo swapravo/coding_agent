@@ -156,3 +156,13 @@ Every prompt given in this project, recorded verbatim, in order, with what it pr
 - graphify added as a pinned dependency in `pyproject.toml`
 - `--build-graph` option in the CLI; `graphify-out/` in `.gitignore`
 - `tests/test_graph.py`; updated `agents.py`, `prompts/coder_agent.md`, `definitions.py`
+
+## 11. Graph tools for all agents
+
+**Prompt:**
+
+> give its access to all the agents
+
+**Produced:**
+- `agents.py`: every agent now gets `graph_build`, `graph_find`, `graph_ask` and the knowledge-graph prompt section
+- `tests/test_graph.py`: test for all 9 agents

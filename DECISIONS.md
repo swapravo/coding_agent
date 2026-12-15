@@ -121,3 +121,8 @@ Every decision made in this project, in order, with the reason. Updated and comm
 - **D88. graphify runs from an empty directory, with `python -I`, and with a small environment.** *Why: a test showed that graphify starts worker processes that import from the current directory. A file named `networkx.py` in the workspace ran. With the empty directory it does not. Only PATH, HOME and locale variables are passed, so no API key reaches graphify.*
 - **D89. The graph is written to `<workspace>/graphify-out/`. The agents cannot write there, and the syntax and rule checks skip it.** The folder is in this repository's `.gitignore`. *Open: the user's own project must ignore it too.*
 - **D90. graphify's own installers (`graphify install`, hooks, edits to `CLAUDE.md`) are not run.** *Why: they change files outside this task.*
+
+## Prompt 11 — Graph tools for all agents
+
+- **D91. All 9 agents get the 3 graph tools.** D87 (coder, refactoring, QA only) no longer applies. The prompt section is added in one place (`_with_graph` in `agents.py`), so a new agent gets it too. The coder keeps its own text in its prompt. *Source: user.*
+- **D92. On a workspace with no code the graph build fails with an error.** The prompt tells the agents not to use the graph tools then. *Why: PRD agents often start in an empty workspace.*

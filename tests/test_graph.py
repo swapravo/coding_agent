@@ -135,14 +135,17 @@ def test_graph_files_are_not_checked_as_project_code(workspace):
     assert "graphify-out" not in ok("check_constraints")
 
 
-def test_agent_tool_sets():
-    coder = get_agent("coder")
-    assert {"graph_find", "graph_ask", "graph_build"} <= set(coder.tool_names) and "find_usages" not in coder.tool_names
-    assert "graph_find" in coder.system_prompt
-    for name in ("refactoring", "qa"):
+def test_every_agent_has_the_graph_tools():
+    from coding_agent.agents import PROMPT_FILES
+
+    for name in PROMPT_FILES:
         spec = get_agent(name)
-        assert "graph_find" in spec.tool_names and "## Knowledge graph" in spec.system_prompt
-    assert "graph_find" not in get_agent("backend").tool_names
+        assert {"graph_find", "graph_ask", "graph_build"} <= set(spec.tool_names), name
+        assert "find_usages" not in spec.tool_names
+        assert "graph_find" in spec.system_prompt, name
+        assert {"graph_find", "graph_ask", "graph_build"} <= {d["name"] for d in spec.definitions()}
+    assert get_agent("coder").system_prompt.count("graph_find") >= 2
+    assert "## Knowledge graph" in get_agent("backend").system_prompt
 
 
 def test_cli_build_graph(workspace, capsys):

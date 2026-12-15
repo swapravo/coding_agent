@@ -6,7 +6,7 @@ one place, so it is loaded every time the frontend agent runs (see design_librar
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Callable
 
@@ -36,11 +36,11 @@ CODE_TOOLS = FILE_TOOLS + (
     "check_syntax", "check_constraints",
 ) + GRAPH_TOOLS
 
-# Added to the prompt of each agent that reads existing code (the coder has the same text in its own prompt).
+# Added to the prompt of every agent except the coder (the coder has the same text in its own prompt).
 GRAPH_SECTION = """\
 ## Knowledge graph of the existing code
 
-If the workspace has code, you have a knowledge graph of it. It shows the files, functions, classes, calls, and imports. You have 3 tools for it:
+If the workspace has code, you have a knowledge graph of it. If the workspace has no code, the graph tools return an error. Do not use them then. It shows the files, functions, classes, calls, and imports. You have 3 tools for it:
 
 - `graph_find` gives a list of file:line places. Use it to find where a name is defined (`definition`), what calls it (`callers`), what it calls (`callees`), what imports a file (`importers`), what tests use it (`tests`), the symbols of a file (`outline`), and what depends on it (`affected`).
 - `graph_ask` answers a question in words (`query`), gives the chain of links between 2 names (`path`), or explains 1 name (`explain`).
@@ -91,7 +91,19 @@ def _prompt(name: str) -> str:
     return path.read_text(encoding="utf-8")
 
 
+def _with_graph(spec: AgentSpec) -> AgentSpec:
+    """Add the graph tools to a spec. The coder has the text in its own prompt."""
+    tools = spec.tool_names + tuple(t for t in GRAPH_TOOLS if t not in spec.tool_names)
+    prompt = spec.system_prompt if spec.name == "coder" else spec.system_prompt + "\n\n" + GRAPH_SECTION
+    return replace(spec, tool_names=tools, system_prompt=prompt)
+
+
 def get_agent(name: str, *, run_tests: bool = False) -> AgentSpec:
+    """Build the spec of one agent. Every agent gets the knowledge-graph tools."""
+    return _with_graph(_build(name, run_tests=run_tests))
+
+
+def _build(name: str, *, run_tests: bool) -> AgentSpec:
     if name not in PROMPT_FILES:
         raise ValueError(f"unknown agent '{name}'. Known agents: {', '.join(PROMPT_FILES)}")
     prompt = _prompt(name)
@@ -99,9 +111,6 @@ def get_agent(name: str, *, run_tests: bool = False) -> AgentSpec:
     if name == "coder":
         tools = CODE_TOOLS + (("run_tests",) if run_tests else ())
         return AgentSpec(name, prompt, tools, gates=(code_gate,), report_file="BUILD_REPORT.md")
-
-    if name in ("refactoring", "qa"):
-        return AgentSpec(name, prompt + "\n\n" + GRAPH_SECTION, FILE_TOOLS + GRAPH_TOOLS)
 
     if name == "web_fetching":
         return AgentSpec(name, prompt, FILE_TOOLS + ("web_search",))
