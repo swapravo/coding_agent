@@ -118,3 +118,15 @@ Every prompt given in this project, recorded verbatim, in order, with what it pr
 - `coding_agent/loop.py`, `agents.py`, `prds.py`, `cli.py`, `__main__.py`
 - `coding_agent/ast_tools/` and `coding_agent/tools/ast_tools.py`: AST-based code tools
 - `tests/test_ast_tools.py`, `tests/test_loop.py` (53 tests pass, 1 live test skipped)
+
+## 8. Replace impeccable with getdesign.md
+
+**Prompt:**
+
+> remove impeccable, get getdesign md instead. its also aviailable as a github repo so lets use that.
+
+**Produced:**
+- impeccable submodule and `coding_agent/skills.py` removed
+- `vendor/awesome-design-md` submodule (VoltAgent/awesome-design-md, the source of getdesign.md)
+- `coding_agent/design_library.py`, updated `agents.py`, `loop.py`, `prompts/frontend_agent.md`
+- `tests/test_design_library.py` replaces `tests/test_skills.py`

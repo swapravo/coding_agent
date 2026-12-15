@@ -1,7 +1,7 @@
 """Agent registry: for each agent, its system prompt, its tools, and its quality gates.
 
-get_agent(name) builds the AgentSpec that the loop runs. Skills are added here, in
-one place, so a skill is loaded every time its agent runs (see skills.py).
+get_agent(name) builds the AgentSpec that the loop runs. The design library is added here, in
+one place, so it is loaded every time the frontend agent runs (see design_library.py).
 """
 
 from __future__ import annotations
@@ -47,6 +47,8 @@ class AgentSpec:
     # tools that only this agent has: name -> (definition, function)
     extra_tools: dict[str, tuple[dict[str, Any], Callable[..., str]]] = field(default_factory=dict)
     gates: tuple[Gate, ...] = ()
+    # tools that the agent must call successfully at least once before it can finish
+    required_tools: tuple[str, ...] = ()
     report_file: str | None = None  # the final message is saved to this file in the workspace
 
     def definitions(self) -> list[dict[str, Any]]:
@@ -84,14 +86,15 @@ def get_agent(name: str, *, run_tests: bool = False) -> AgentSpec:
         return AgentSpec(name, prompt, FILE_TOOLS + ("web_search",))
 
     if name == "frontend":
-        from . import skills  # imported here so that other agents do not need the submodule
+        from . import design_library  # imported here so that other agents do not need the submodule
 
-        skill = skills.load_skill("impeccable")  # raises SkillError if the submodule is missing
+        library = design_library.load_library()  # raises DesignLibraryError if the submodule is missing
         return AgentSpec(
             name,
-            prompt + "\n\n" + skill.system_section(),
+            prompt + "\n\n" + library.system_section(),
             FILE_TOOLS,
-            extra_tools={skills.REFERENCE_TOOL_NAME: (skill.reference_tool_definition(), skill.read_reference)},
+            extra_tools={design_library.TOOL_NAME: (library.tool_definition(), library.read)},
+            required_tools=(design_library.TOOL_NAME,),
         )
 
     return AgentSpec(name, prompt, FILE_TOOLS)

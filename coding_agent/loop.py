@@ -34,7 +34,7 @@ EventHandler = Callable[[str, dict[str, Any]], None]
 
 @dataclass
 class RunResult:
-    status: str  # done | max_turns | refused | max_tokens | api_error | stopped
+    status: str  # done | failed | max_turns | refused | max_tokens | api_error | stopped
     final_text: str = ""
     turns: int = 0
     files_written: list[str] = field(default_factory=list)
@@ -112,6 +112,7 @@ def run_agent(
     api_tools = [{**d, "eager_input_streaming": True} for d in definitions]
     messages: list[dict[str, Any]] = [{"role": "user", "content": user_message}]
     written: dict[str, None] = {}  # ordered set
+    called: set[str] = set()  # tools that ran without an error
 
     def execute(name: str, tool_input: Any) -> ToolResult:
         if name not in schemas:
@@ -182,6 +183,8 @@ def run_agent(
                         path = (call.input or {}).get("path")
                         if isinstance(path, str):
                             written.setdefault(path)
+                    if not outcome.is_error:
+                        called.add(call.name)
                     emit("tool", {"name": call.name, "input": _summary(call.input), "is_error": outcome.is_error})
                     block: dict[str, Any] = {"type": "tool_result", "tool_use_id": call.id, "content": _truncate(outcome.content)}
                     if outcome.is_error:
@@ -193,14 +196,20 @@ def run_agent(
             if response.stop_reason == "end_turn":
                 result.final_text = _text_of(response.content)
                 problems: list[str] = []
+                missing = [t for t in spec.required_tools if t not in called]
+                if missing:
+                    problems.append("You did not use the required tool(s): " + ", ".join(missing)
+                                    + ". Use them now, as your instructions say. Then give your final message again.")
                 if result.gate_rounds < MAX_GATE_ROUNDS:
                     for gate in spec.gates:
                         problems += gate(root)
+                if missing and result.gate_rounds >= MAX_GATE_ROUNDS:
+                    return _finish(result, written, "failed", "the agent did not use the required tool(s): " + ", ".join(missing), emit)
                 if problems:
                     result.gate_rounds += 1
                     emit("gate", {"round": result.gate_rounds, "problems": problems})
                     messages.append({"role": "user", "content": (
-                        "The automatic checks found problems. Fix each one. Then finish with the build report again.\n\n"
+                        "The automatic checks found problems. Fix each one. Then give your final message again.\n\n"
                         + "\n\n".join(problems))})
                     continue
                 if spec.report_file and result.final_text:

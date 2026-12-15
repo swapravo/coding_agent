@@ -94,3 +94,13 @@ Every decision made in this project, in order, with the reason. Updated and comm
 - **D70. The workspace is set per run** (context variable), not by a global setting. PRDs are loaded into the first message with the Reconciliation PRD first. A limit of 600,000 characters applies.
 - **D71. All nine agents can run from the CLI** (`python -m coding_agent --agent NAME --workspace DIR`). Only the web fetching agent has `web_search`. A JSON-lines log of each run goes to `.coding_agent_runs/` (ignored by git). The coder's final message is saved as `BUILD_REPORT.md`.
 - **D72. Tests use a fake client.** The loop, the gates, and the skill wiring are tested without cost. No live model run has been done.
+
+## Prompt 8 — Replace impeccable with getdesign.md
+
+- **D73. impeccable is removed** (submodule, code, tests). D48–D55 no longer apply. *Source: user.*
+- **D74. The replacement is the `VoltAgent/awesome-design-md` repo,** the GitHub source of getdesign.md, as a shallow submodule at `vendor/awesome-design-md`. It holds 134 `DESIGN.md` files, one per real product, under the MIT licence. *Assumption: this is the repo the user meant. VoltAgent also has `awesome-claude-design`, but it holds only an 11 KB README that points to the site.*
+- **D75. getdesign.md is a library of reference files, not a skill with playbooks.** So the frontend agent now gets a catalog and one tool, `design_md_get(name)`, instead of a skill and playbooks.
+- **D76. The catalog (name and short description of every entry) is always in the frontend agent's system prompt,** and the agent must pick one to three entries that fit the Product PRD. Files are loaded on demand (each is about 4 to 25 KB). *Why: the whole library is about 4 MB.*
+- **D77. "Used every time" is enforced by the loop.** `AgentSpec.required_tools` makes the loop refuse a final message until the tool has run without an error. After two reminders the run ends with status `failed`. If the submodule is missing, the agent does not start. *Why: a prompt alone cannot guarantee it. This is stronger than for impeccable.*
+- **D78. The Product PRD wins over the library, and the agent must not copy another company's brand** (name, logo, exact brand color). The PRD header lists the references used and what was taken from each. *Why: the files describe real brands.*
+- **D79. File text is treated as data.** An instruction found in a DESIGN.md goes to Open Questions. I scanned all 134 files: no instruction-like text found (matches were descriptions of install commands and of what was out of scope).

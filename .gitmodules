@@ -1,4 +1,4 @@
-[submodule "vendor/impeccable"]
-	path = vendor/impeccable
-	url = https://github.com/pbakaus/impeccable.git
+[submodule "vendor/awesome-design-md"]
+	path = vendor/awesome-design-md
+	url = https://github.com/VoltAgent/awesome-design-md.git
 	shallow = true

@@ -16,7 +16,7 @@ from pathlib import Path
 from . import loop
 from .agents import PROMPT_FILES, get_agent
 from .prds import CODER_TASK, PrdError, build_user_message
-from .skills import SkillError
+from .design_library import DesignLibraryError
 
 
 def _print_event(kind: str, data: dict) -> None:
@@ -58,7 +58,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         spec = get_agent(args.agent, run_tests=args.run_tests)
         message = build_user_message(task, args.prds)
-    except (PrdError, SkillError) as error:
+    except (PrdError, DesignLibraryError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 2
 
