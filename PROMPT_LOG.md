@@ -65,3 +65,23 @@ Every prompt given in this project, recorded verbatim, in order, with what it pr
 - `prompts/refactoring_agent.md` (Refactoring PRD)
 - `prompts/qa_test_agent.md` (Test PRD)
 - All seven prompts now exist, all PRD-only, all in ASD-STE100 style.
+
+## 5. Build the tools: read, write, web_search
+
+**Prompt:**
+
+> we take user input and build PRDs out of it.
+>
+>
+> 1. lets build out tools -- read, write, web_search
+>
+>
+> just build the tools -- and their descriptions and use an appropriate llm for web search
+>
+>
+> do not the build the harness yet.
+
+**Produced:**
+- `coding_agent/tools/` package: `read.py`, `write.py`, `web_search.py`, `paths.py`, `definitions.py`, `__init__.py`
+- `tests/` (17 tests pass, 1 live test skipped), `pyproject.toml`, `.gitignore` additions
+- No harness (no agent loop, no prompt loading, no PRD pipeline).

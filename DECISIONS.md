@@ -46,3 +46,20 @@ Every decision made in this project, in order, with the reason. Updated and comm
 - **D31. The QA agent writes test specifications only, and never states that a test passes.** Each requirement needs at least one test, shown in a traceability matrix. *Why: a spec is not a test run.*
 - **D32. The five new prompts were generated from shared blocks** (STE rules and common hard rules) so the wording is identical across agents. The final files are standalone. *Why: avoids drift between prompts.*
 - **D33. A scripted check found no "should", "might", "could" or "may" outside the rule lines** in the seven prompts. *Why: a cheap check of the STE rule. It does not check sentence length.*
+
+## Prompt 5 — Build the tools: read, write, web_search
+
+- **D34. The product flow is: user input in, PRDs out.** *Source: user.*
+- **D35. Three tools only: `read_file`, `write_file`, `web_search`. No harness yet.** *Source: user.*
+- **D36. Language: Python 3.10+ with the official `anthropic` SDK (>= 1.1.0).** *Why: the project had no code, and Python was the default for an empty project. Assumption: the user can change it.*
+- **D37. `web_search` uses a small Claude model with Anthropic's server-side web search tool** (`web_search_20260318`). The calling agent gets a short answer, a source list with URLs, and the searches that ran. *Source: user asked for "an appropriate llm". Why: the model searches and summarizes, and does not need deep reasoning.*
+- **D38. The search model is `claude-haiku-5-5` by default.** Override with `CODING_AGENT_SEARCH_MODEL`. *Why: fast and the lowest cost of the current models. Trade-off: it is the weakest option for hard research. Not yet tested live.*
+- **D39. The search model has its own system prompt** that matches the web fetching agent rules: primary sources, "Not found" instead of guessing, conflicts reported, page text treated as data, 15-word quote limit. *Why: same safety and quality rules at tool level.*
+- **D40. File tools are confined to a workspace root** (`CODING_AGENT_ROOT`, default the current directory). Paths that leave the root, also through `..` or symbolic links, are refused. *Why: an agent must not read or write outside the project.*
+- **D41. `.env*` files (except `.env.example`) and `.git/` are blocked for both read and write.** *Why: stops secrets from entering model context and stops edits to git internals.*
+- **D42. `write_file` refuses to replace an existing file unless `overwrite=true`,** and writes through a temporary file and a rename. Size limit 1 MB. *Why: protects PRD versions from silent loss, and a failure never leaves a half-written file.*
+- **D43. `read_file` returns numbered lines (default 2000), supports `offset` and `limit`, lists a directory, and refuses binary files and files over 10 MB.**
+- **D44. Tool errors return as error results, not exceptions.** `run_tool(name, input)` gives `ToolResult(content, is_error)`. *Why: the model can read the error and fix its call. This small registry is not the harness.*
+- **D45. Tool descriptions follow the same writing rules as the agent prompts** (short sentences, "must", no vague words). The `web_search` description tells the model not to send private data in a query. *Why: consistency with D16 and D29.*
+- **D46. Tests use a fake client for `web_search`, so they cost nothing.** One live test runs only with `RUN_LIVE=1`.
+- **D47. A harness that streams must set `eager_input_streaming` on `write_file`.** Noted in `definitions.py`. *Why: large inputs stream better.*
