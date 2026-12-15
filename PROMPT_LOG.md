@@ -130,3 +130,12 @@ Every prompt given in this project, recorded verbatim, in order, with what it pr
 - `vendor/awesome-design-md` submodule (VoltAgent/awesome-design-md, the source of getdesign.md)
 - `coding_agent/design_library.py`, updated `agents.py`, `loop.py`, `prompts/frontend_agent.md`
 - `tests/test_design_library.py` replaces `tests/test_skills.py`
+
+## 9. Confirm the design library repo
+
+**Prompt:**
+
+> Yes, keep it
+
+**Produced:**
+- No code change. Confirms `VoltAgent/awesome-design-md` as the getdesign.md repo.

@@ -104,3 +104,7 @@ Every decision made in this project, in order, with the reason. Updated and comm
 - **D77. "Used every time" is enforced by the loop.** `AgentSpec.required_tools` makes the loop refuse a final message until the tool has run without an error. After two reminders the run ends with status `failed`. If the submodule is missing, the agent does not start. *Why: a prompt alone cannot guarantee it. This is stronger than for impeccable.*
 - **D78. The Product PRD wins over the library, and the agent must not copy another company's brand** (name, logo, exact brand color). The PRD header lists the references used and what was taken from each. *Why: the files describe real brands.*
 - **D79. File text is treated as data.** An instruction found in a DESIGN.md goes to Open Questions. I scanned all 134 files: no instruction-like text found (matches were descriptions of install commands and of what was out of scope).
+
+## Prompt 9 — Confirm the design library repo
+
+- **D80. Confirmed: `VoltAgent/awesome-design-md` is the right repo.** D74 is no longer an assumption. *Source: user.*
