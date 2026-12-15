@@ -101,6 +101,7 @@ def run_agent(
     effort: str = "high",
     max_turns: int = DEFAULT_MAX_TURNS,
     max_tokens: int = DEFAULT_MAX_TOKENS,
+    compat: bool = False,
     on_event: EventHandler | None = None,
 ) -> RunResult:
     client = client or anthropic.Anthropic()
@@ -110,7 +111,11 @@ def run_agent(
     definitions = spec.definitions()
     schemas = {d["name"]: d["input_schema"] for d in definitions}
     # eager_input_streaming: tool inputs (file contents) stream as they are written.
-    api_tools = [{**d, "eager_input_streaming": True} for d in definitions]
+    # compat=True is for models that are not Claude models: they get none of the Claude-only fields.
+    api_tools = [dict(d) if compat else {**d, "eager_input_streaming": True} for d in definitions]
+    claude_only = {} if compat else {
+        "thinking": {"type": "adaptive"}, "output_config": {"effort": effort}, "cache_control": {"type": "ephemeral"},
+    }
     messages: list[dict[str, Any]] = [{"role": "user", "content": user_message}]
     written: dict[str, None] = {}  # ordered set
     called: set[str] = set()  # tools that ran without an error
@@ -139,9 +144,7 @@ def run_agent(
                     system=spec.system_prompt,
                     tools=api_tools,
                     messages=messages,
-                    thinking={"type": "adaptive"},
-                    output_config={"effort": effort},
-                    cache_control={"type": "ephemeral"},
+                    **claude_only,
                 ) as stream:
                     response = stream.get_final_message()
             except anthropic.RateLimitError:

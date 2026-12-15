@@ -139,3 +139,10 @@ Every decision made in this project, in order, with the reason. Updated and comm
 
 - **D98. The live run was not done.** There is no API key or login in this environment. The untracked `.env` in the repository was not read, by the standing rule. The user must supply credentials. *Source: environment.*
 - **D99. `examples/slugify_prd.md` is the smoke-test task:** one function and its tests, standard library only.
+
+## Prompt 14 — Run the agent loop live on OpenRouter
+
+- **D100. OpenRouter is used through its Anthropic-compatible endpoint** (`https://openrouter.ai/api`), so the loop and the SDK are unchanged. New option `--provider openrouter`. Model ids found with the public OpenRouter model list: `deepseek/deepseek-v4-pro` and `z-ai/glm-5.3` (short names `deepseek-v4-pro` and `glm-5.3` work). *Assumption: these are the models the user meant.*
+- **D101. `compat` mode:** for models that are not Claude models the loop sends no `thinking`, `output_config`, `cache_control`, or `eager_input_streaming`. *Why: these are Claude-only fields.*
+- **D102. The key is read from the environment, or from `--env-file`.** The user chose to load it from the repo `.env`. Only the one name `OPENROUTER_API_KEY` is read, and the value is never printed or logged. A scan of the logs, output and code found no key. The agents still cannot read `.env` files.
+- **D103. Both models passed the smoke test.** DeepSeek: 7 turns, 10 tests. GLM: 4 turns, 13 tests. I re-ran each test file myself: all pass. GLM also wrote an unneeded `.env.example`. Neither model used the graph tools, because the workspace was empty. The graph tools have not been tried in a live run.

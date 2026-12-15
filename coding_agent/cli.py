@@ -13,7 +13,7 @@ import sys
 import time
 from pathlib import Path
 
-from . import loop
+from . import loop, providers
 from .agents import PROMPT_FILES, get_agent
 from .prds import CODER_TASK, PrdError, build_user_message
 from .design_library import DesignLibraryError
@@ -90,7 +90,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--workspace", required=True, help="Directory where the agent reads and writes files. It is created if needed.")
     parser.add_argument("--prds", nargs="*", default=[], help="PRD files or directories (.md) to give to the agent.")
     parser.add_argument("--task", default=None, help="The task in words. The coder agent has a default task.")
-    parser.add_argument("--model", default=loop.DEFAULT_MODEL)
+    parser.add_argument("--provider", default="anthropic", choices=["anthropic", "openrouter"],
+                        help="Where the model runs. 'openrouter' uses OPENROUTER_API_KEY and leaves out the Claude-only request fields.")
+    parser.add_argument("--env-file", default=None,
+                        help="A file to read the provider key from if it is not in the environment. Only the one key name is read.")
+    parser.add_argument("--model", default=loop.DEFAULT_MODEL,
+                        help="Model id. For openrouter you can use the short names: " + ", ".join(providers.OPENROUTER_MODELS) + ".")
+    parser.add_argument("--max-tokens", type=int, default=loop.DEFAULT_MAX_TOKENS)
     parser.add_argument("--effort", default="high", choices=["low", "medium", "high", "xhigh", "max"])
     parser.add_argument("--max-turns", type=int, default=loop.DEFAULT_MAX_TURNS)
     parser.add_argument("--run-tests", action="store_true",
@@ -124,8 +130,15 @@ def main(argv: list[str] | None = None) -> int:
         _print_event(kind, data)
         log(kind, data)
 
-    result = loop.run_agent(spec, message, args.workspace, model=args.model, effort=args.effort,
-                            max_turns=args.max_turns, on_event=handler)
+    try:
+        client = providers.make_client(args.provider, args.env_file)
+    except providers.ProviderError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 2
+    result = loop.run_agent(spec, message, args.workspace, client=client,
+                            model=providers.resolve_model(args.provider, args.model), effort=args.effort,
+                            max_turns=args.max_turns, max_tokens=args.max_tokens,
+                            compat=args.provider != "anthropic", on_event=handler)
     print(f"\nFiles written ({len(result.files_written)}):")
     for path in result.files_written:
         print(f"  {path}")

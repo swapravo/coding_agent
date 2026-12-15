@@ -193,3 +193,16 @@ def test_prd_loading_puts_reconciliation_first_and_checks_size(tmp_path, monkeyp
     monkeypatch.setattr("coding_agent.prds.MAX_TOTAL_CHARS", 1)
     with pytest.raises(PrdError):
         load_prds([tmp_path])
+
+
+def test_compat_mode_sends_no_claude_only_fields(tmp_path):
+    from coding_agent.agents import get_agent
+
+    client = make_client(reply([text("done")]))
+    loop.run_agent(get_agent("backend"), "x", tmp_path, client=client, compat=True)
+    request = client.requests[0]
+    assert not {"thinking", "output_config", "cache_control"} & set(request)
+    assert all("eager_input_streaming" not in t for t in request["tools"])
+    client = make_client(reply([text("done")]))
+    loop.run_agent(get_agent("backend"), "x", tmp_path, client=client)
+    assert {"thinking", "output_config", "cache_control"} <= set(client.requests[0])

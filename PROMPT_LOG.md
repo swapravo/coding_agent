@@ -188,3 +188,14 @@ Every prompt given in this project, recorded verbatim, in order, with what it pr
 **Produced:**
 - No live run: this computer has no Anthropic credentials (no `ANTHROPIC_API_KEY`, no `ant` login).
 - `examples/slugify_prd.md`, a small PRD for the first live run.
+
+## 14. Run the agent loop live on OpenRouter
+
+**Prompt:**
+
+> we have openrouter creds. run it using that. use deepseek v4 pro. use glm 5.3
+
+**Produced:**
+- `coding_agent/providers.py`, `--provider openrouter`, `--env-file`, `--max-tokens` in the CLI, `compat` mode in the loop
+- Two live runs of the coder on `examples/slugify_prd.md`: `deepseek/deepseek-v4-pro` and `z-ai/glm-5.3`
+- Build reports in `examples/live_runs/`; `tests/test_providers.py`, one new loop test
