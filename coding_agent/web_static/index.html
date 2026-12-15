@@ -191,7 +191,7 @@ function streamDelta(ev, a) {
   let L = liveRows[key];
   if (!L) {
     const body = el("div", "txt" + (kind === "think" ? " dim" : "")); L = liveRows[key] = { body, text: "" };
-    if (kind === "plan") { bump("plan"); }
+    bump("plan");
     phase("plan", ev.agent);
     row({ agent: ev.agent }, "plan", kind === "think" ? "THINK" : "WRITING", body);
   }

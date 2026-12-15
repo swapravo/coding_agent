@@ -43,6 +43,23 @@ def planned_agents(include_coder: bool) -> list[str]:
     return [a for stage in STAGES for a in stage] + (["coder"] if include_coder else [])
 
 
+def save_prd(agent: str, result: Any, workspace: Path, prds: Path) -> None:
+    """Keep the PRD of an agent for the agents after it.
+
+    An agent can write its PRD to files with write_file, and then give only a short summary as its
+    final message. So the .md files that it wrote are the PRD. If it wrote none, its final message is the PRD.
+    """
+    files = [f for f in result.files_written if f.endswith(".md") and (workspace / f).is_file()]
+    if files:
+        target = prds / PRD_FILE[agent].removesuffix(".md")
+        for name in files:
+            copy = target / Path(name).name
+            copy.parent.mkdir(parents=True, exist_ok=True)
+            copy.write_text((workspace / name).read_text(encoding="utf-8"), encoding="utf-8")
+    elif result.final_text:
+        (prds / PRD_FILE[agent]).write_text(result.final_text + "\n", encoding="utf-8")
+
+
 def run_pipeline(
     request: str,
     run_dir: Path,
@@ -83,8 +100,8 @@ def run_pipeline(
         except Exception as error:  # a broken agent must not break the whole run
             agent_emit("done", {"status": "failed", "error": f"{type(error).__name__}: {error}"[:300], "turns": 0, "files": 0, "usage": {}})
             return "failed"
-        if agent in PRD_FILE and result.final_text and result.status == "done":
-            (prds / PRD_FILE[agent]).write_text(result.final_text + "\n", encoding="utf-8")
+        if agent in PRD_FILE and result.status == "done":
+            save_prd(agent, result, workspace, prds)
         if result.final_text:
             emit({"agent": agent, "kind": "output", "text": result.final_text[:30000], "t": time.time()})
         return "done" if result.status == "done" else ("stopped" if result.status == "stopped" else "failed")
