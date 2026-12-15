@@ -9,7 +9,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Callable
 
-from .definitions import READ_FILE, TOOL_DEFINITIONS, WEB_SEARCH, WRITE_FILE
+from . import ast_tools
+from .definitions import READ_FILE, TOOL_BY_NAME, TOOL_DEFINITIONS, WEB_SEARCH, WRITE_FILE
 from .paths import ToolError
 from .read import read_file
 from .web_search import web_search
@@ -19,6 +20,15 @@ TOOLS: dict[str, Callable[..., str]] = {
     "read_file": read_file,
     "write_file": write_file,
     "web_search": web_search,
+    "list_symbols": ast_tools.list_symbols,
+    "read_symbol": ast_tools.read_symbol,
+    "replace_symbol": ast_tools.replace_symbol,
+    "add_symbol": ast_tools.add_symbol,
+    "delete_symbol": ast_tools.delete_symbol,
+    "find_usages": ast_tools.find_usages,
+    "check_syntax": ast_tools.check_syntax,
+    "check_constraints": ast_tools.check_constraints,
+    "run_tests": ast_tools.run_tests,
 }
 
 
@@ -48,6 +58,7 @@ def run_tool(name: str, tool_input: dict[str, Any]) -> ToolResult:
 __all__ = [
     "READ_FILE",
     "TOOLS",
+    "TOOL_BY_NAME",
     "TOOL_DEFINITIONS",
     "ToolError",
     "ToolResult",

@@ -1,0 +1,82 @@
+"""Command line: run one agent.
+
+Examples
+  python -m coding_agent --agent coder --prds prds/ --workspace build/
+  python -m coding_agent --agent orchestrator --prds prds/ --workspace prds/ --task "Reconcile these PRDs."
+  python -m coding_agent --agent frontend --workspace prds/ --task "Write the Frontend PRD." --prds prds/product.md
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+import time
+from pathlib import Path
+
+from . import loop
+from .agents import PROMPT_FILES, get_agent
+from .prds import CODER_TASK, PrdError, build_user_message
+from .skills import SkillError
+
+
+def _print_event(kind: str, data: dict) -> None:
+    if kind == "start":
+        print(f"[{data['agent']}] model {data['model']}, workspace {data['workspace']}")
+    elif kind == "turn":
+        u = data["usage"]
+        print(f"  turn {data['turn']}: {data['stop_reason']}  (tokens in {u['input_tokens']}, out {u['output_tokens']}, cached {u['cache_read_input_tokens']})")
+    elif kind == "tool":
+        flag = "ERROR " if data["is_error"] else ""
+        shown = data["input"].get("path") or data["input"].get("name") or data["input"].get("query") or ""
+        print(f"    {flag}{data['name']} {shown}")
+    elif kind == "gate":
+        print(f"  gate round {data['round']}: {len(data['problems'])} problem group(s) sent back to the model")
+    elif kind == "done":
+        print(f"[done] {data['status']}" + (f": {data['error']}" if data["error"] else ""))
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="coding_agent", description="Run one agent of the multi-agent system.")
+    parser.add_argument("--agent", required=True, choices=sorted(PROMPT_FILES))
+    parser.add_argument("--workspace", required=True, help="Directory where the agent reads and writes files. It is created if needed.")
+    parser.add_argument("--prds", nargs="*", default=[], help="PRD files or directories (.md) to give to the agent.")
+    parser.add_argument("--task", default=None, help="The task in words. The coder agent has a default task.")
+    parser.add_argument("--model", default=loop.DEFAULT_MODEL)
+    parser.add_argument("--effort", default="high", choices=["low", "medium", "high", "xhigh", "max"])
+    parser.add_argument("--max-turns", type=int, default=loop.DEFAULT_MAX_TURNS)
+    parser.add_argument("--run-tests", action="store_true",
+                        help="Give the coder agent the run_tests tool. It runs the generated tests on this computer.")
+    parser.add_argument("--log-dir", default=".coding_agent_runs", help="Directory for the JSON-lines log of each run.")
+    args = parser.parse_args(argv)
+
+    task = args.task or (CODER_TASK if args.agent == "coder" else None)
+    if not task:
+        parser.error("--task is required for this agent.")
+    if args.agent == "coder" and not args.prds:
+        parser.error("the coder agent needs --prds.")
+
+    try:
+        spec = get_agent(args.agent, run_tests=args.run_tests)
+        message = build_user_message(task, args.prds)
+    except (PrdError, SkillError) as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 2
+
+    log = loop.jsonl_logger(Path(args.log_dir) / f"{args.agent}-{time.strftime('%Y%m%d-%H%M%S')}.jsonl")
+
+    def handler(kind: str, data: dict) -> None:
+        _print_event(kind, data)
+        log(kind, data)
+
+    result = loop.run_agent(spec, message, args.workspace, model=args.model, effort=args.effort,
+                            max_turns=args.max_turns, on_event=handler)
+    print(f"\nFiles written ({len(result.files_written)}):")
+    for path in result.files_written:
+        print(f"  {path}")
+    if result.final_text:
+        print("\n--- final message ---\n" + result.final_text)
+    return 0 if result.status == "done" else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

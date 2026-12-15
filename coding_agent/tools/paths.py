@@ -6,6 +6,8 @@ CODING_AGENT_ROOT environment variable, or the current directory if it is not se
 
 from __future__ import annotations
 
+import contextlib
+import contextvars
 import os
 from pathlib import Path
 
@@ -14,8 +16,26 @@ class ToolError(Exception):
     """A tool failure that the model can read and act on. The message goes back to the model."""
 
 
+_ROOT_OVERRIDE: contextvars.ContextVar[Path | None] = contextvars.ContextVar("workspace_root", default=None)
+
+
 def workspace_root() -> Path:
+    override = _ROOT_OVERRIDE.get()
+    if override is not None:
+        return override
     return Path(os.environ.get("CODING_AGENT_ROOT") or os.getcwd()).resolve()
+
+
+@contextlib.contextmanager
+def use_workspace(path: str | Path):
+    """Use `path` as the workspace root for all tools inside the `with` block."""
+    root = Path(path).expanduser().resolve()
+    root.mkdir(parents=True, exist_ok=True)
+    token = _ROOT_OVERRIDE.set(root)
+    try:
+        yield root
+    finally:
+        _ROOT_OVERRIDE.reset(token)
 
 
 def is_blocked(path: Path) -> str | None:

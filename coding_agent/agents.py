@@ -1,0 +1,97 @@
+"""Agent registry: for each agent, its system prompt, its tools, and its quality gates.
+
+get_agent(name) builds the AgentSpec that the loop runs. Skills are added here, in
+one place, so a skill is loaded every time its agent runs (see skills.py).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Callable
+
+from .tools import ast_tools
+from .tools.definitions import TOOL_BY_NAME
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+PROMPT_DIR = REPO_ROOT / "prompts"
+
+# agent name -> prompt file
+PROMPT_FILES = {
+    "product_architect": "product_architect_designer_agent.md",
+    "backend": "backend_agent.md",
+    "frontend": "frontend_agent.md",
+    "data_modelling": "data_modelling_agent.md",
+    "web_fetching": "web_fetching_agent.md",
+    "refactoring": "refactoring_agent.md",
+    "qa": "qa_test_agent.md",
+    "orchestrator": "orchestrator_agent.md",
+    "coder": "coder_agent.md",
+}
+
+FILE_TOOLS = ("read_file", "write_file")
+CODE_TOOLS = FILE_TOOLS + (
+    "list_symbols", "read_symbol", "replace_symbol", "add_symbol", "delete_symbol",
+    "find_usages", "check_syntax", "check_constraints",
+)
+
+# Gate: called when the model says it is done. Returns a list of problems. Empty list means pass.
+Gate = Callable[[Path], list[str]]
+
+
+@dataclass(frozen=True)
+class AgentSpec:
+    name: str
+    system_prompt: str
+    tool_names: tuple[str, ...]
+    # tools that only this agent has: name -> (definition, function)
+    extra_tools: dict[str, tuple[dict[str, Any], Callable[..., str]]] = field(default_factory=dict)
+    gates: tuple[Gate, ...] = ()
+    report_file: str | None = None  # the final message is saved to this file in the workspace
+
+    def definitions(self) -> list[dict[str, Any]]:
+        found = [TOOL_BY_NAME[n] for n in self.tool_names]
+        return found + [definition for definition, _ in self.extra_tools.values()]
+
+
+def code_gate(root: Path) -> list[str]:
+    """Problems that the coder must fix before it can finish."""
+    problems: list[str] = []
+    syntax = ast_tools.check_syntax(".")
+    if syntax.startswith("SYNTAX PROBLEMS"):
+        problems.append(syntax)
+    rules = ast_tools.check_constraints(".")
+    if rules.startswith("VIOLATIONS"):
+        problems.append(rules)
+    return problems
+
+
+def _prompt(name: str) -> str:
+    path = PROMPT_DIR / PROMPT_FILES[name]
+    return path.read_text(encoding="utf-8")
+
+
+def get_agent(name: str, *, run_tests: bool = False) -> AgentSpec:
+    if name not in PROMPT_FILES:
+        raise ValueError(f"unknown agent '{name}'. Known agents: {', '.join(PROMPT_FILES)}")
+    prompt = _prompt(name)
+
+    if name == "coder":
+        tools = CODE_TOOLS + (("run_tests",) if run_tests else ())
+        return AgentSpec(name, prompt, tools, gates=(code_gate,), report_file="BUILD_REPORT.md")
+
+    if name == "web_fetching":
+        return AgentSpec(name, prompt, FILE_TOOLS + ("web_search",))
+
+    if name == "frontend":
+        from . import skills  # imported here so that other agents do not need the submodule
+
+        skill = skills.load_skill("impeccable")  # raises SkillError if the submodule is missing
+        return AgentSpec(
+            name,
+            prompt + "\n\n" + skill.system_section(),
+            FILE_TOOLS,
+            extra_tools={skills.REFERENCE_TOOL_NAME: (skill.reference_tool_definition(), skill.read_reference)},
+        )
+
+    return AgentSpec(name, prompt, FILE_TOOLS)

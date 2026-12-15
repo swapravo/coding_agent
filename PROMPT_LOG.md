@@ -85,3 +85,36 @@ Every prompt given in this project, recorded verbatim, in order, with what it pr
 - `coding_agent/tools/` package: `read.py`, `write.py`, `web_search.py`, `paths.py`, `definitions.py`, `__init__.py`
 - `tests/` (17 tests pass, 1 live test skipped), `pyproject.toml`, `.gitignore` additions
 - No harness (no agent loop, no prompt loading, no PRD pipeline).
+
+## 6. Connect impeccable to the frontend agent (git submodule)
+
+**Prompt:**
+
+> also connect impeccable with the frontend agent so that it gets access to its skills. make sure it gets invoked every time the frontend agent runs:  https://github.com/pbakaus/impeccable.
+>
+>
+> implement it as a git submodule.
+
+**Produced:**
+- `vendor/impeccable` git submodule (shallow, pinned commit), `.gitmodules`
+- `coding_agent/skills.py`: loads the skill, fails closed if it is missing
+- `coding_agent/agents.py`: `get_agent("frontend")` always adds the skill and its tool
+- `prompts/frontend_agent.md` updated to require the skill
+- `tests/test_skills.py`
+
+## 7. Orchestrator prompt and the agent loop
+
+**Prompt:**
+
+> 1. lets also build out an orchestrator agent -- that reads all the PRDs and reconciles all of the differences -- just the prompt.
+>
+>
+>
+> 2. now, lets build the agent loop -- something that reads the PRDs and writes the actual code -- build it using an AST where necessary
+
+**Produced:**
+- `prompts/orchestrator_agent.md` (Reconciliation PRD)
+- `prompts/coder_agent.md` (the agent that writes code from PRDs)
+- `coding_agent/loop.py`, `agents.py`, `prds.py`, `cli.py`, `__main__.py`
+- `coding_agent/ast_tools/` and `coding_agent/tools/ast_tools.py`: AST-based code tools
+- `tests/test_ast_tools.py`, `tests/test_loop.py` (53 tests pass, 1 live test skipped)

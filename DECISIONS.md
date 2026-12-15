@@ -63,3 +63,34 @@ Every decision made in this project, in order, with the reason. Updated and comm
 - **D45. Tool descriptions follow the same writing rules as the agent prompts** (short sentences, "must", no vague words). The `web_search` description tells the model not to send private data in a query. *Why: consistency with D16 and D29.*
 - **D46. Tests use a fake client for `web_search`, so they cost nothing.** One live test runs only with `RUN_LIVE=1`.
 - **D47. A harness that streams must set `eager_input_streaming` on `write_file`.** Noted in `definitions.py`. *Why: large inputs stream better.*
+
+## Prompt 6 — Connect impeccable to the frontend agent
+
+- **D48. impeccable is a git submodule at `vendor/impeccable`,** from https://github.com/pbakaus/impeccable.git. *Source: user.*
+- **D49. The submodule is shallow** (`shallow = true` in `.gitmodules`, one commit, about 14 MB). *Why: the full history was over 900 MB and still downloading. The pinned commit keeps the version fixed.*
+- **D50. The skill used is `plugin/skills/impeccable`:** `SKILL.md` and its `reference/` playbooks.
+- **D51. "Invoked every time" means: `get_agent("frontend")` always puts `SKILL.md`, the `craft-floor` playbook and the `shape` playbook in the system prompt,** and always gives the agent the `impeccable_reference` tool for the other playbooks. If the submodule is missing, the agent does not start (`SkillError`). *Why: it is not possible to run the frontend agent without the skill. Playbooks are loaded on demand to keep the prompt small.*
+- **D52. An adapter text comes first and wins over the skill text.** The skill was written for an agent that runs scripts and a browser and writes code. Our agents do neither. The adapter says: skip scripts and the browser, write skill rules as PRD requirements, ask questions in Open Questions, and list the playbooks used in the PRD header. *Why: keeps D14 (PRDs only) true.*
+- **D53. Browser-only playbooks (`live`, `live-setup`, `generate`, `hooks`, `doctor`) are not served.** The tool only serves names from an allowlist, so no path tricks work.
+- **D54. Only the frontend agent gets the skill for now.** *Open question: should the coder also get it when it builds a UI?*
+- **D55. The frontend prompt requires the skill** and has a header field "Design skill playbooks used".
+
+## Prompt 7 — Orchestrator prompt and the agent loop
+
+- **D56. The orchestrator agent writes a Reconciliation PRD.** It reads all PRDs, runs 8 groups of checks (contract, data, behavior, non-functional, integration, test, refactoring, consistency), keeps a conflict register, and gives a verdict (READY, READY WITH CONDITIONS, BLOCKED). *Source: user.*
+- **D57. Rules of authority decide conflicts, in order:** user decision, verified fact, Product PRD for scope and behavior, domain owner, constraint, no authority for Test and Refactoring PRDs, then escalate to the user. *Why: no conflict is resolved by taste or a guess.*
+- **D58. The orchestrator never edits other PRDs.** It issues change requests to the owner agent. It never decides pricing, legal or retention rules.
+- **D59. A new Coder agent writes the code.** *Why: all seven original agents write PRDs only (D14), so the loop needs an agent whose job is code.* Its prompt is in the same STE style. It must follow the PRDs and the Reconciliation PRD, build only READY parts, put ASSUMPTION comments where a PRD is silent, and finish with a build report with requirement coverage. *Source: user asked for a loop that writes code.*
+- **D60. This lifts D35 ("no harness yet").** *Source: user.*
+- **D61. The loop is a manual tool-use loop on the Messages API.** Model `claude-opus-5-5`, adaptive thinking, effort `high`, streaming with a 64,000 token limit, automatic prompt caching, a limit of 80 turns. *Why: full control of turn limits, gates, and logging. Coding is the hardest task, so the strongest model is used.*
+- **D62. Server-side refusal fallbacks are not enabled.** A refusal stops the run with status `refused`. *Why: replaying fallback turns correctly needs extra care. Trade-off: a refused run is not rescued automatically. Can be added.*
+- **D63. AST usage (Python, standard `ast` module):** `list_symbols`, `read_symbol`, `replace_symbol`, `add_symbol`, `delete_symbol`, `find_usages`, `check_syntax`, `check_constraints`. The AST finds exact line ranges and checks validity. Edits are text splices on those ranges. *Why: the model changes one function without rewriting the file, and comments and formatting stay. `ast.unparse` would lose them.*
+- **D64. Every AST edit is checked before it is saved:** the new text must be exactly one definition with the same name, and the whole file must still parse. Multi-line strings are not re-indented.
+- **D65. `check_constraints` enforces the project rules with the AST:** NO-ORM (imports and dependency files) and SQL-DYNAMIC (SQL built with f-string, `%`, `.format()` or `+`, directly or through a variable, passed to a database call). A `# sql-ok: <reason>` comment skips a line. *Why: enforces D2 and D17 mechanically. SQL-DYNAMIC is a heuristic.*
+- **D66. Quality gate:** when the coder says it is done, the loop runs syntax and constraint checks. Problems go back to the model. Two rounds at most. *Why: a bad result cannot be reported as done without a second try.*
+- **D67. AST tools support Python files only.** Other languages use `read_file` and `write_file`, and `check_constraints` still checks `package.json`. *Why: Python was chosen (D36). Other languages need a parser such as tree-sitter.*
+- **D68. `run_tests` is opt-in** (`--run-tests`) because it runs generated code on this computer. It has a 120-second limit and does not pass on environment variables with KEY, TOKEN, SECRET, PASSWORD or CREDENTIAL in the name. It is not a sandbox.
+- **D69. The loop checks each tool input against the tool schema,** because eager input streaming turns off the API check. A cut tool call (`max_tokens`) is never run.
+- **D70. The workspace is set per run** (context variable), not by a global setting. PRDs are loaded into the first message with the Reconciliation PRD first. A limit of 600,000 characters applies.
+- **D71. All nine agents can run from the CLI** (`python -m coding_agent --agent NAME --workspace DIR`). Only the web fetching agent has `web_search`. A JSON-lines log of each run goes to `.coding_agent_runs/` (ignored by git). The coder's final message is saved as `BUILD_REPORT.md`.
+- **D72. Tests use a fake client.** The loop, the gates, and the skill wiring are tested without cost. No live model run has been done.
