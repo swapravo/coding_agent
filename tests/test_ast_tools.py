@@ -131,15 +131,6 @@ def test_delete_only_member_is_refused(workspace):
     assert "def only" in (workspace / "one.py").read_text()
 
 
-def test_find_usages_uses_ast_not_text(workspace):
-    (workspace / "b.py").write_text("from app import helper\n# helper in a comment\ns = 'helper'\nprint(helper(2))\n")
-    out = ok("find_usages", name="helper")
-    assert "app.py:7 [definition]" in out and "b.py:1 [import]" in out and "b.py:4 [name]" in out
-    assert "b.py:2" not in out and "b.py:3" not in out
-    assert "No usages" in ok("find_usages", name="zzz")
-    bad("find_usages", name="not valid")
-
-
 def test_non_python_and_missing_files_are_refused(workspace):
     (workspace / "x.txt").write_text("hi")
     assert "Python files" in bad("list_symbols", path="x.txt")

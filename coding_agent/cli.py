@@ -35,9 +35,24 @@ def _print_event(kind: str, data: dict) -> None:
         print(f"[done] {data['status']}" + (f": {data['error']}" if data["error"] else ""))
 
 
+def _build_graph(workspace: Path) -> int:
+    from .tools import run_tool
+    from .tools.paths import use_workspace
+
+    if not workspace.is_dir():
+        print(f"error: workspace not found: {workspace}", file=sys.stderr)
+        return 2
+    with use_workspace(workspace):
+        result = run_tool("graph_build", {})
+    print(result.content, file=sys.stderr if result.is_error else sys.stdout)
+    return 2 if result.is_error else 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="coding_agent", description="Run one agent of the multi-agent system.")
-    parser.add_argument("--agent", required=True, choices=sorted(PROMPT_FILES))
+    parser.add_argument("--agent", choices=sorted(PROMPT_FILES))
+    parser.add_argument("--build-graph", action="store_true",
+                        help="Build the knowledge graph of --workspace, print its size, and stop. No agent runs.")
     parser.add_argument("--workspace", required=True, help="Directory where the agent reads and writes files. It is created if needed.")
     parser.add_argument("--prds", nargs="*", default=[], help="PRD files or directories (.md) to give to the agent.")
     parser.add_argument("--task", default=None, help="The task in words. The coder agent has a default task.")
@@ -48,6 +63,11 @@ def main(argv: list[str] | None = None) -> int:
                         help="Give the coder agent the run_tests tool. It runs the generated tests on this computer.")
     parser.add_argument("--log-dir", default=".coding_agent_runs", help="Directory for the JSON-lines log of each run.")
     args = parser.parse_args(argv)
+
+    if args.build_graph:
+        return _build_graph(Path(args.workspace))
+    if not args.agent:
+        parser.error("--agent is required unless you use --build-graph.")
 
     task = args.task or (CODER_TASK if args.agent == "coder" else None)
     if not task:

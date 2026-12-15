@@ -139,3 +139,20 @@ Every prompt given in this project, recorded verbatim, in order, with what it pr
 
 **Produced:**
 - No code change. Confirms `VoltAgent/awesome-design-md` as the getdesign.md repo.
+
+## 10. Knowledge graph with graphify
+
+**Prompt:**
+
+> lets also build a knowledge graph using graphify and replace /build it the existing find tool that we use with it.
+>
+> https://github.com/Graphify-Labs/graphify
+>
+> also make sure that it runs whenever it is requested.
+
+**Produced:**
+- `coding_agent/tools/graph.py` with the tools `graph_build`, `graph_find`, `graph_ask`
+- `find_usages` removed (tool, definition, test, prompt text)
+- graphify added as a pinned dependency in `pyproject.toml`
+- `--build-graph` option in the CLI; `graphify-out/` in `.gitignore`
+- `tests/test_graph.py`; updated `agents.py`, `prompts/coder_agent.md`, `definitions.py`

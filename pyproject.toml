@@ -2,8 +2,12 @@
 name = "coding-agent"
 version = "0.1.0"
 description = "Multi-agent system that turns user input into PRDs"
-requires-python = ">=3.10"
-dependencies = ["anthropic>=1.1.0"]
+requires-python = ">=3.11.5,<3.15"  # the range that graphify supports
+dependencies = [
+    "anthropic>=1.1.0",
+    # Knowledge graph. Pinned to one commit of the GitHub repository.
+    "graphifyy @ git+https://github.com/Graphify-Labs/graphify@27692ddcecec0e183315329e8f418a7c1ff62244",
+]
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]

@@ -41,6 +41,8 @@ def write_file(path: str, content: str, overwrite: bool = False) -> str:
     root = workspace_root()
     target = resolve_in_workspace(path, root)
     shown = target.relative_to(root)
+    if "graphify-out" in shown.parts:
+        raise ToolError("graphify-out holds the knowledge graph. The graph tools write it. Do not write there.")
 
     if target.is_dir():
         raise ToolError(f"{shown} is a directory.")

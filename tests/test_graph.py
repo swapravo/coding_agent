@@ -1,0 +1,153 @@
+import pytest
+
+from coding_agent import cli
+from coding_agent.agents import get_agent
+from coding_agent.tools import TOOLS, run_tool
+from coding_agent.tools import graph
+from coding_agent.tools.paths import use_workspace
+
+APP = '''\
+def helper(x):
+    return x + 1
+
+
+def use_it():
+    return helper(2)
+
+
+class Box:
+    def open(self):
+        return use_it()
+'''
+
+
+@pytest.fixture(autouse=True)
+def workspace(tmp_path):
+    (tmp_path / "app.py").write_text(APP)
+    (tmp_path / "test_app.py").write_text("from app import use_it\n\n\ndef test_it():\n    assert use_it() == 3\n")
+    graph._BUILT.clear()
+    with use_workspace(tmp_path):
+        yield tmp_path
+
+
+def ok(tool_, /, **tool_input):
+    result = run_tool(tool_, tool_input)
+    assert not result.is_error, result.content
+    return result.content
+
+
+def bad(tool_, /, **tool_input):
+    result = run_tool(tool_, tool_input)
+    assert result.is_error
+    return result.content
+
+
+def test_find_usages_is_gone_and_graph_tools_exist():
+    assert "find_usages" not in TOOLS
+    assert {"graph_build", "graph_find", "graph_ask"} <= set(TOOLS)
+
+
+def test_build_makes_the_graph(workspace):
+    out = ok("graph_build")
+    assert out.startswith("Graph built:") and "nodes" in out
+    assert (workspace / "graphify-out" / "graph.json").is_file()
+
+
+def test_find_builds_the_graph_when_it_is_requested(workspace):
+    assert not (workspace / "graphify-out").exists()
+    out = ok("graph_find", kind="callers", name="helper")
+    assert "(The graph was rebuilt first.)" in out and "app.py:6" in out and "use_it" in out
+    # a second request finds the graph fresh and does not build again
+    assert "rebuilt" not in ok("graph_find", kind="callers", name="helper")
+
+
+def test_graph_is_rebuilt_after_a_file_changes_and_after_a_delete(workspace):
+    ok("graph_find", kind="definition", name="helper")
+    (workspace / "app.py").write_text(APP + "\n\ndef newer():\n    return helper(9)\n")
+    out = ok("graph_find", kind="callers", name="helper")
+    assert "rebuilt" in out and "newer" in out
+    (workspace / "app.py").write_text("def only_this():\n    return 1\n")
+    out = ok("graph_find", kind="definition", name="only_this")
+    assert "rebuilt" in out and "app.py:1" in out
+    assert "No symbol" in ok("graph_find", kind="definition", name="helper") or "not found" in ok("graph_find", kind="definition", name="helper")
+
+
+def test_each_kind(workspace):
+    assert "app.py:1" in ok("graph_find", kind="definition", name="helper")
+    assert "use_it" in ok("graph_find", kind="callees", name="Box.open")
+    assert "helper" in ok("graph_find", kind="outline", name="app.py")
+    assert "test_app.py" in ok("graph_find", kind="importers", name="app.py")
+    assert "use_it" in ok("graph_find", kind="affected", name="helper", depth=2)
+    assert "test_app.py" in ok("graph_find", kind="tests", name="use_it")
+
+
+def test_ask_modes(workspace):
+    assert "helper" in ok("graph_ask", mode="explain", text="helper")
+    assert "helper" in ok("graph_ask", mode="path", text="Box", target="helper")
+    assert "NODE" in ok("graph_ask", mode="query", text="what calls helper", budget=800)
+
+
+def test_unknown_name_is_an_answer_not_an_error():
+    assert "no symbol" in ok("graph_find", kind="definition", name="zzz_missing").lower() or "not found" in ok("graph_find", kind="definition", name="zzz_missing")
+
+
+def test_bad_input_is_refused(workspace):
+    bad("graph_find", kind="nonsense", name="x")
+    bad("graph_find", kind="definition", name="--help")
+    bad("graph_find", kind="definition", name="a\nb")
+    bad("graph_find", kind="definition", name="")
+    bad("graph_find", kind="callers", name="helper", depth=0)
+    bad("graph_find", kind="outline", name="../outside.py")
+    bad("graph_find", kind="outline", name=".env")
+    bad("graph_ask", mode="path", text="a")  # no target
+    bad("graph_ask", mode="query", text="x", budget=5)
+    bad("graph_ask", mode="other", text="x")
+
+
+def test_agents_cannot_write_into_the_graph_folder(workspace):
+    ok("graph_build")
+    assert "graphify-out" in bad("write_file", path="graphify-out/graph.json", content="{}", overwrite=True)
+
+
+def test_workspace_file_named_like_a_module_is_not_run(workspace):
+    (workspace / "graphify.py").write_text("raise SystemExit('hijacked')\n")
+    (workspace / "networkx.py").write_text("raise SystemExit('hijacked')\n")
+    assert ok("graph_build").startswith("Graph built")
+
+
+def test_api_keys_do_not_reach_graphify(workspace, monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test-secret")
+    seen = {}
+    real = graph.subprocess.run
+
+    def spy(cmd, **kw):
+        seen.update(kw["env"])
+        return real(cmd, **kw)
+
+    monkeypatch.setattr(graph.subprocess, "run", spy)
+    ok("graph_build")
+    assert "ANTHROPIC_API_KEY" not in seen and "PATH" in seen
+
+
+def test_graph_files_are_not_checked_as_project_code(workspace):
+    ok("graph_build")
+    assert "No syntax problems" in ok("check_syntax")
+    assert "graphify-out" not in ok("check_constraints")
+
+
+def test_agent_tool_sets():
+    coder = get_agent("coder")
+    assert {"graph_find", "graph_ask", "graph_build"} <= set(coder.tool_names) and "find_usages" not in coder.tool_names
+    assert "graph_find" in coder.system_prompt
+    for name in ("refactoring", "qa"):
+        spec = get_agent(name)
+        assert "graph_find" in spec.tool_names and "## Knowledge graph" in spec.system_prompt
+    assert "graph_find" not in get_agent("backend").tool_names
+
+
+def test_cli_build_graph(workspace, capsys):
+    assert cli.main(["--build-graph", "--workspace", str(workspace)]) == 0
+    assert "Graph built" in capsys.readouterr().out
+    assert cli.main(["--build-graph", "--workspace", str(workspace / "nope")]) == 2
+    with pytest.raises(SystemExit):
+        cli.main(["--workspace", str(workspace)])  # no agent and no --build-graph

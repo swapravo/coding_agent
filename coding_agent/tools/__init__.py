@@ -9,7 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Callable
 
-from . import ast_tools
+from . import ast_tools, graph
 from .definitions import READ_FILE, TOOL_BY_NAME, TOOL_DEFINITIONS, WEB_SEARCH, WRITE_FILE
 from .paths import ToolError
 from .read import read_file
@@ -25,9 +25,11 @@ TOOLS: dict[str, Callable[..., str]] = {
     "replace_symbol": ast_tools.replace_symbol,
     "add_symbol": ast_tools.add_symbol,
     "delete_symbol": ast_tools.delete_symbol,
-    "find_usages": ast_tools.find_usages,
     "check_syntax": ast_tools.check_syntax,
     "check_constraints": ast_tools.check_constraints,
+    "graph_build": graph.graph_build,
+    "graph_find": graph.graph_find,
+    "graph_ask": graph.graph_ask,
     "run_tests": ast_tools.run_tests,
 }
 

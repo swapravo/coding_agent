@@ -108,3 +108,16 @@ Every decision made in this project, in order, with the reason. Updated and comm
 ## Prompt 9 — Confirm the design library repo
 
 - **D80. Confirmed: `VoltAgent/awesome-design-md` is the right repo.** D74 is no longer an assumption. *Source: user.*
+
+## Prompt 10 — Knowledge graph with graphify
+
+- **D81. "The existing find tool" is read as `find_usages`.** It is replaced, not kept. *Assumption: this is the tool the user meant. The slash in "/build it" is read as a typo.*
+- **D82. graphify (Graphify-Labs/graphify, Apache-2.0) is a pinned dependency, not a submodule.** It is a Python package with its own dependencies, so it is pinned to commit `27692dd` (version 0.9.130) in `pyproject.toml`. *Why: a submodule would still need an install. Earlier submodules held text files.* `requires-python` is now `>=3.11.5,<3.15`, the range that graphify supports.
+- **D83. The graph is built with `graphify update`: local parser, no LLM, no network, about 1.5 seconds for this project.** The semantic pass (documents, images) is not used. *Why: no cost, no key, same result each time, and the agents read code only.*
+- **D84. "Runs whenever it is requested" means 2 things.** `graph_find` and `graph_ask` build the graph first if it is missing or if any file changed (file count, newest time, or total size). The agent never reads an old graph. `graph_build` and `python -m coding_agent --build-graph --workspace DIR` build it on request.
+- **D85. 3 tools replace 1.** `graph_find` (definition, callers, callees, importers, tests, outline, affected), `graph_ask` (query, path, explain), `graph_build`. *Why: `find_usages` found each use of a name. The graph answers more questions.*
+- **D86. The graph can miss uses that the code builds at run time.** `find_usages` found every name in the AST. The graph follows calls and imports. The tool output and the coder prompt say so, and say to run the tests. *Trade-off accepted because the user asked for the replacement.*
+- **D87. Agents with the graph tools: coder, refactoring, QA.** *Why: they work on existing code. Backend, frontend, data modelling and the others write PRDs from the Product PRD. Not decided by the user: easy to extend.*
+- **D88. graphify runs from an empty directory, with `python -I`, and with a small environment.** *Why: a test showed that graphify starts worker processes that import from the current directory. A file named `networkx.py` in the workspace ran. With the empty directory it does not. Only PATH, HOME and locale variables are passed, so no API key reaches graphify.*
+- **D89. The graph is written to `<workspace>/graphify-out/`. The agents cannot write there, and the syntax and rule checks skip it.** The folder is in this repository's `.gitignore`. *Open: the user's own project must ignore it too.*
+- **D90. graphify's own installers (`graphify install`, hooks, edits to `CLAUDE.md`) are not run.** *Why: they change files outside this task.*

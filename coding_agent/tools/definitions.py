@@ -198,25 +198,67 @@ DELETE_SYMBOL = _tool(
     (
         "Delete one function, class, or method from a Python file. "
         "The tool refuses the change if the file would not parse (for example, if a class would be empty). "
-        "Use find_usages first, to make sure that no other code uses the symbol."
+        "Use graph_find with kind 'callers' first, to make sure that no other code uses the symbol."
     ),
     {"path": _PATH_PY, "symbol": _SYMBOL},
     ["path", "symbol"],
 )
 
-FIND_USAGES = _tool(
-    "find_usages",
+_NAME = {"type": "string", "description": "Name of a function, class, or method (for example 'create_user' or 'User.save'), or a file path."}
+
+GRAPH_BUILD = _tool(
+    "graph_build",
     (
-        "Find each use of a name in the Python files of the workspace. "
-        "The tool reads the AST, so it finds names, attributes, definitions, imports, and keyword arguments, "
-        "and it does not match text in comments or strings. "
-        "Use it before you rename, change, or delete a function, class, or variable."
+        "Build the knowledge graph of the workspace, or update it. "
+        "The graph holds the files, functions, classes, calls, and imports of the code. "
+        "The build is local and takes a few seconds. It does not use an LLM. "
+        "You do not need to call this tool before graph_find or graph_ask. They build the graph first if it is missing or old. "
+        "Call it only if you want the size of the graph."
+    ),
+    {},
+    [],
+)
+
+GRAPH_FIND = _tool(
+    "graph_find",
+    (
+        "Look up code in the knowledge graph. Each answer is a list of file:line places. "
+        "Use it in place of reading many files. "
+        "kind 'definition': where a name is defined. "
+        "kind 'callers': each place that calls the name. Set depth 2 or more to also see the callers of the callers. "
+        "kind 'callees': what the name calls. "
+        "kind 'importers': the files that import a file or module. "
+        "kind 'tests': the test files that use the name. "
+        "kind 'outline': the symbols of one file, with line numbers. "
+        "kind 'affected': everything that depends on the name, directly or not. "
+        "Use 'callers' or 'affected' before you rename, change, or delete a function, class, or variable. "
+        "The graph can miss uses that the code builds at run time (for example getattr, or a name in a string), so also run the tests."
     ),
     {
-        "name": {"type": "string", "description": "One Python identifier, for example 'create_user'."},
-        "path": {"type": "string", "description": "File or directory to search. Default: the workspace root."},
+        "kind": {"type": "string", "enum": list(("definition", "callers", "callees", "importers", "tests", "outline", "affected"))},
+        "name": _NAME,
+        "depth": {"type": "integer", "minimum": 1, "maximum": 6, "description": "For 'callers' and 'affected': how many steps to follow. Default: 1."},
     },
-    ["name"],
+    ["kind", "name"],
+)
+
+GRAPH_ASK = _tool(
+    "graph_ask",
+    (
+        "Ask the knowledge graph a question about how the code fits together. "
+        "mode 'query': a question in words, for example 'how does a tool call run'. The tool returns the connected part of the graph. "
+        "mode 'path': the shortest chain of links from the name in 'text' to the name in 'target'. "
+        "mode 'explain': what one name is, and what it connects to. "
+        "Use graph_find when you already know the name and the kind of link."
+    ),
+    {
+        "mode": {"type": "string", "enum": ["query", "path", "explain"]},
+        "text": {"type": "string", "description": "The question (mode 'query'), or a name (modes 'path' and 'explain')."},
+        "target": {"type": "string", "description": "Mode 'path' only: the name where the chain ends."},
+        "budget": {"type": "integer", "minimum": 200, "maximum": 8000, "description": "Mode 'query' only: maximum size of the answer, in tokens. Default: 2000."},
+        "depth": {"type": "integer", "minimum": 1, "maximum": 6, "description": "Mode 'query' only: how many steps to follow. Default: 2."},
+    },
+    ["mode", "text"],
 )
 
 CHECK_SYNTAX = _tool(
@@ -256,6 +298,7 @@ RUN_TESTS = _tool(
 )
 
 FILE_TOOLS = [READ_FILE, WRITE_FILE]
-AST_TOOLS = [LIST_SYMBOLS, READ_SYMBOL, REPLACE_SYMBOL, ADD_SYMBOL, DELETE_SYMBOL, FIND_USAGES, CHECK_SYNTAX, CHECK_CONSTRAINTS]
-TOOL_DEFINITIONS = [READ_FILE, WRITE_FILE, WEB_SEARCH] + AST_TOOLS + [RUN_TESTS]
+AST_TOOLS = [LIST_SYMBOLS, READ_SYMBOL, REPLACE_SYMBOL, ADD_SYMBOL, DELETE_SYMBOL, CHECK_SYNTAX, CHECK_CONSTRAINTS]
+GRAPH_TOOLS = [GRAPH_BUILD, GRAPH_FIND, GRAPH_ASK]
+TOOL_DEFINITIONS = [READ_FILE, WRITE_FILE, WEB_SEARCH] + AST_TOOLS + GRAPH_TOOLS + [RUN_TESTS]
 TOOL_BY_NAME = {t["name"]: t for t in TOOL_DEFINITIONS}

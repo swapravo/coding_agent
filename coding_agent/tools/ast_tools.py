@@ -1,4 +1,4 @@
-"""AST-based code tools for Python files: outline, read, replace, add, delete, usages, checks."""
+"""AST-based code tools for Python files: outline, read, replace, add, delete, checks."""
 
 from __future__ import annotations
 
@@ -15,7 +15,6 @@ from .paths import ToolError, resolve_in_workspace, workspace_root
 from .write import atomic_write_bytes
 
 MAX_SOURCE_BYTES = 2 * 1024 * 1024
-MAX_USAGES = 200
 TEST_TIMEOUT_SECONDS = 120
 TEST_OUTPUT_CHARS = 20_000
 
@@ -79,46 +78,6 @@ def delete_symbol(path: str, symbol: str) -> str:
     new_text = python_ast.delete_symbol_text(text, symbol, shown)
     _save(target, new_text)
     return f"Deleted {symbol} from {shown}. The file parses without errors."
-
-
-def find_usages(name: str, path: str = ".") -> str:
-    if not isinstance(name, str) or not name.isidentifier():
-        raise ToolError("name must be one Python identifier, for example 'create_user'.")
-    root = workspace_root()
-    start = resolve_in_workspace(path, root)
-    if not start.exists():
-        raise ToolError(f"path not found: {path}")
-    hits: list[str] = []
-    for file in constraints.iter_files(root, start):
-        if file.suffix != ".py":
-            continue
-        try:
-            text = file.read_text(encoding="utf-8")
-            tree = ast.parse(text)
-        except (OSError, UnicodeDecodeError, SyntaxError):
-            continue
-        source_lines = text.splitlines()
-        shown = file.relative_to(root)
-        for node in ast.walk(tree):
-            kind = None
-            if isinstance(node, ast.Name) and node.id == name:
-                kind = "name"
-            elif isinstance(node, ast.Attribute) and node.attr == name:
-                kind = "attribute"
-            elif isinstance(node, python_ast.DEF_NODES) and node.name == name:
-                kind = "definition"
-            elif isinstance(node, ast.alias) and name in (node.name.split(".")[-1], node.asname):
-                kind = "import"
-            elif isinstance(node, ast.keyword) and node.arg == name:
-                kind = "keyword argument"
-            if kind and hasattr(node, "lineno"):
-                line = source_lines[node.lineno - 1].strip()
-                hits.append(f"{shown}:{node.lineno} [{kind}] {line[:160]}")
-    hits.sort(key=lambda h: (h.split(":")[0], int(h.split(":")[1].split(" ")[0])))
-    if not hits:
-        return f"No usages of '{name}' found."
-    extra = f"\n... {len(hits) - MAX_USAGES} more not shown" if len(hits) > MAX_USAGES else ""
-    return "\n".join(hits[:MAX_USAGES]) + extra
 
 
 def check_syntax(path: str = ".") -> str:

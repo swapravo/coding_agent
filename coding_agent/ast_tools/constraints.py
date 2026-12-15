@@ -33,7 +33,7 @@ BANNED_JS_PACKAGES = {
 DB_CALL_NAMES = {
     "execute", "executemany", "fetch", "fetchrow", "fetchval", "fetchall", "mogrify", "raw",
 }
-SKIP_DIRS = {".git", ".venv", "venv", "node_modules", "__pycache__", ".pytest_cache", "dist", "build"}
+SKIP_DIRS = {".git", "graphify-out", ".venv", "venv", "node_modules", "__pycache__", ".pytest_cache", "dist", "build"}
 
 
 @dataclass(frozen=True)
