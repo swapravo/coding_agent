@@ -178,3 +178,13 @@ Every prompt given in this project, recorded verbatim, in order, with what it pr
 - `python -m coding_agent --watch-graph --workspace DIR`
 - `watchdog` dependency; `tests/conftest.py`; 6 new tests in `tests/test_graph.py`
 - A watcher started on this project (pid in the reply)
+
+## 13. Run the agent loop live
+
+**Prompt:**
+
+> run the agent loop live on a small task
+
+**Produced:**
+- No live run: this computer has no Anthropic credentials (no `ANTHROPIC_API_KEY`, no `ant` login).
+- `examples/slugify_prd.md`, a small PRD for the first live run.

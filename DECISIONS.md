@@ -134,3 +134,8 @@ Every decision made in this project, in order, with the reason. Updated and comm
 - **D95. One watcher per workspace, tied to the run.** It starts at the first graph request and stops when `run_agent` ends, and at program exit. It runs in its own process group so Ctrl+C in the terminal does not orphan it. `python -m coding_agent --watch-graph` keeps one running until Ctrl+C. `CODING_AGENT_GRAPH_WATCH=0` turns it off. *Why: no process is left behind.*
 - **D96. The watcher uses `python -I -m graphify.watch` instead of `graphify watch`.** *Why: the first form has no option for the delay, and the second one fixes it at 3 seconds.* Same safety rules as D88 (empty directory, small environment).
 - **D97. `watchdog` is a new dependency.** graphify needs it for `watch` but does not install it. The tests run without watchers, except the tests of the watcher.
+
+## Prompt 13 — Run the agent loop live
+
+- **D98. The live run was not done.** There is no API key or login in this environment. The untracked `.env` in the repository was not read, by the standing rule. The user must supply credentials. *Source: environment.*
+- **D99. `examples/slugify_prd.md` is the smoke-test task:** one function and its tests, standard library only.
