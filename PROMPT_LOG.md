@@ -199,3 +199,29 @@ Every prompt given in this project, recorded verbatim, in order, with what it pr
 - `coding_agent/providers.py`, `--provider openrouter`, `--env-file`, `--max-tokens` in the CLI, `compat` mode in the loop
 - Two live runs of the coder on `examples/slugify_prd.md`: `deepseek/deepseek-v4-pro` and `z-ai/glm-5.3`
 - Build reports in `examples/live_runs/`; `tests/test_providers.py`, one new loop test
+
+## 15. Live web page for the agents (and a pause on the OpenRouter runs)
+
+**Prompt:**
+
+> Actually, no, let's not do that. Instead, let's actually build a one-paged website where we show live every agent that is getting triggered, and at the same time, let's say if the front end agent invokes a tool, okay, for example, we also show exactly what tool is getting invoked and what is like the plan act observe loop. So I want to demonstrate that. So it should be live. It can have a small interface like ChatGPT or Claude, whatever.
+
+**Produced:**
+- `coding_agent/web.py` (server, server-sent events), `coding_agent/web_static/index.html` (the page), `coding_agent/pipeline.py` (the whole flow)
+- Loop events `plan`, `think`, `act`, `observe`, `delta`; `cancel` option for `run_agent`
+
+## 16. Architecture conventions
+
+**Prompt:**
+
+> For all of the files that our app creates, let's follow these set of conventions so that all of the apps that we create out of it come out with one proper architecture.
+>
+> for tasks, use celery+redis
+>
+> (pasted: the backend module responsibility table, and the frontend tool table with its rules)
+>
+> lets put these conventions into a file called architecture.md file.
+
+**Produced:**
+- `architecture.md` (the pasted conventions, plus a section "Background tasks: Celery with Redis")
+- `agents.py`: the text is added to the coder, backend, frontend, data modelling, orchestrator, QA and refactoring agents; `tests/test_architecture.py`

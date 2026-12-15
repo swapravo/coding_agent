@@ -14,7 +14,7 @@ import time
 from pathlib import Path
 
 from . import loop, providers
-from .agents import PROMPT_FILES, get_agent
+from .agents import PROMPT_FILES, ArchitectureError, get_agent
 from .prds import CODER_TASK, PrdError, build_user_message
 from .design_library import DesignLibraryError
 
@@ -120,7 +120,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         spec = get_agent(args.agent, run_tests=args.run_tests)
         message = build_user_message(task, args.prds)
-    except (PrdError, DesignLibraryError) as error:
+    except (PrdError, DesignLibraryError, ArchitectureError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 2
 

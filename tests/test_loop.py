@@ -36,6 +36,9 @@ class _Stream:
     def get_final_message(self):
         return self.response
 
+    def __iter__(self):
+        return iter(getattr(self, "events", []))
+
 
 def make_client(*responses):
     """A fake Anthropic client. Plays the responses in order. Keeps a copy of each request."""
@@ -206,3 +209,22 @@ def test_compat_mode_sends_no_claude_only_fields(tmp_path):
     client = make_client(reply([text("done")]))
     loop.run_agent(get_agent("backend"), "x", tmp_path, client=client)
     assert {"thinking", "output_config", "cache_control"} <= set(client.requests[0])
+
+
+def test_text_is_relayed_as_it_streams(tmp_path):
+    from types import SimpleNamespace as NS
+    from coding_agent.agents import get_agent
+
+    client = make_client(reply([text("done")]))
+    real = client.messages.stream
+
+    def stream(**kw):
+        s = real(**kw)
+        s.events = [NS(type="thinking", thinking="hm"), NS(type="text", text="do"), NS(type="text", text="ne"), NS(type="other")]
+        return s
+
+    client.messages.stream = stream
+    events = []
+    loop.run_agent(get_agent("backend"), "x", tmp_path, client=client, on_event=lambda k, d: events.append((k, d)))
+    deltas = [(d["channel"], d["text"]) for k, d in events if k == "delta"]
+    assert ("text", "done") in deltas and ("thinking", "hm") in deltas

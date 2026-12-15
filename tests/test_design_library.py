@@ -31,7 +31,7 @@ def test_frontend_agent_always_has_the_library():
 def test_other_agents_do_not_get_the_library():
     for name in ("backend", "coder", "orchestrator", "qa", "data_modelling"):
         spec = get_agent(name)
-        assert "DESIGN.md" not in spec.system_prompt and not spec.required_tools
+        assert "## Required reference library" not in spec.system_prompt and not spec.required_tools
         assert dl.TOOL_NAME not in spec.tool_names + tuple(spec.extra_tools)
 
 

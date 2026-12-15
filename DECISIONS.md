@@ -146,3 +146,18 @@ Every decision made in this project, in order, with the reason. Updated and comm
 - **D101. `compat` mode:** for models that are not Claude models the loop sends no `thinking`, `output_config`, `cache_control`, or `eager_input_streaming`. *Why: these are Claude-only fields.*
 - **D102. The key is read from the environment, or from `--env-file`.** The user chose to load it from the repo `.env`. Only the one name `OPENROUTER_API_KEY` is read, and the value is never printed or logged. A scan of the logs, output and code found no key. The agents still cannot read `.env` files.
 - **D103. Both models passed the smoke test.** DeepSeek: 7 turns, 10 tests. GLM: 4 turns, 13 tests. I re-ran each test file myself: all pass. GLM also wrote an unneeded `.env.example`. Neither model used the graph tools, because the workspace was empty. The graph tools have not been tried in a live run.
+
+## Prompt 15 — Live web page
+
+- **D104. The previous suggestion (a harder OpenRouter task) is dropped.** *Source: user.*
+- **D105. The page is a standard-library server (`ThreadingHTTPServer`) with server-sent events and one HTML file.** No new dependency, no build step. It listens on 127.0.0.1 only, checks the Host and Origin headers, keeps the API key on the server, and runs one flow at a time. All model text is put in the page with `textContent`, never as HTML.
+- **D106. The page shows the loop as PLAN, ACT, OBSERVE.** The loop sends `think`/`plan` (what the model thinks and says), `act` (the tool and its short input) and `observe` (the tool result, cut to 700 characters, with the time). `delta` events stream the text while the model writes, so a long PRD is not silent.
+- **D107. The flow is `product_architect`, then `backend`, `frontend` and `data_modelling` at the same time, then `orchestrator`, then (a tick box) `coder`.** Each agent has its own work folder; its final message is saved as its PRD. Assumption: the user wants the full flow, not one agent.
+- **D108. A bug found in the first live test:** event data had a `kind` field that replaced the event kind. The fixed fields now come last when events are built, and the delta field is named `channel`.
+
+## Prompt 16 — Architecture conventions
+
+- **D109. `architecture.md` holds the pasted conventions as written, with 2 additions:** the title and intro line, and a section "Background tasks: Celery with Redis". The rules in that section (Celery only for background work, Redis as broker and result backend, tasks defined in `tasks.py`, IDs only in arguments, idempotent tasks with `acks_late` and a back-off retry) are my reading of "use celery+redis" together with the `tasks.py` and `worker.py` rows. *Assumption: the user can change them.*
+- **D110. The numbers in brackets (for example 9.3, 10.5, 12.2) point to a longer document that is not in this repository.** They are kept as written. The agents are told not to invent those sections.
+- **D111. The architecture is part of the system prompt of the coder, backend, frontend, data modelling, orchestrator, QA and refactoring agents, and the architecture wins over a PRD.** The product architect and the web fetcher do not get it, because they do not decide the stack. If the file is missing, those agents do not start.
+- **D112. The architecture implies decisions that earlier hard rules left open:** asyncpg with explicit SQL in `database.py` (it matches the no-ORM rule), Postgres, Redis, RustFS/S3 and Celery for the backend; React, Vite, TanStack Query, Tailwind and shadcn/ui for the frontend. The frontend rule "never raw color values, use the tokens generated from `DESIGN.md`" works with the design library (D74 to D79). *Open: the Frontend PRD must name the chosen DESIGN.md entry, and the token step is the coder's job.*

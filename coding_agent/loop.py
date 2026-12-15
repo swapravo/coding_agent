@@ -102,6 +102,7 @@ def run_agent(
     max_turns: int = DEFAULT_MAX_TURNS,
     max_tokens: int = DEFAULT_MAX_TOKENS,
     compat: bool = False,
+    cancel: Any | None = None,  # a threading.Event. When it is set, the run stops before its next turn.
     on_event: EventHandler | None = None,
 ) -> RunResult:
     client = client or anthropic.Anthropic()
@@ -136,6 +137,8 @@ def run_agent(
     with use_workspace(workspace) as root, graph.watching(root):
         emit("start", {"agent": spec.name, "model": model, "workspace": str(root)})
         for turn in range(1, max_turns + 1):
+            if cancel is not None and cancel.is_set():
+                return _finish(result, written, "stopped", "stopped by the user.", emit)
             result.turns = turn
             try:
                 with client.messages.stream(
@@ -146,6 +149,7 @@ def run_agent(
                     messages=messages,
                     **claude_only,
                 ) as stream:
+                    _relay_deltas(stream, emit)  # the page shows the text as it is written
                     response = stream.get_final_message()
             except anthropic.RateLimitError:
                 return _finish(result, written, "api_error", "rate limited. Wait and run again.", emit)
@@ -163,6 +167,13 @@ def run_agent(
                 result.final_text = _text_of(response.content)
                 return _finish(result, written, "refused", f"the model declined the request (category: {category}).", emit)
 
+            # PLAN: what the model thought and said before it acts.
+            for block in response.content:
+                kind = getattr(block, "type", None)
+                if kind == "thinking" and getattr(block, "thinking", ""):
+                    emit("think", {"turn": turn, "text": _preview(block.thinking, 1500)})
+                elif kind == "text" and block.text.strip() and response.stop_reason != "end_turn":
+                    emit("plan", {"turn": turn, "text": _preview(block.text, 1500)})
             messages.append({"role": "assistant", "content": response.content})
             tool_calls = [b for b in response.content if getattr(b, "type", None) == "tool_use"]
 
@@ -182,7 +193,11 @@ def run_agent(
             if response.stop_reason == "tool_use":
                 results = []
                 for call in tool_calls:
+                    emit("act", {"turn": turn, "name": call.name, "input": _summary(call.input)})  # ACT
+                    started = time.monotonic()
                     outcome = execute(call.name, call.input)
+                    emit("observe", {"turn": turn, "name": call.name, "is_error": outcome.is_error,  # OBSERVE
+                                     "ms": int((time.monotonic() - started) * 1000), "text": _preview(outcome.content, 700)})
                     if call.name in WRITE_TOOLS and not outcome.is_error:
                         path = (call.input or {}).get("path")
                         if isinstance(path, str):
@@ -226,6 +241,38 @@ def run_agent(
             return _finish(result, written, "stopped", f"stopped with reason '{response.stop_reason}'.", emit)
 
         return _finish(result, written, "max_turns", f"reached the limit of {max_turns} turns.", emit)
+
+
+def _relay_deltas(stream: Any, emit: EventHandler) -> None:
+    """Send the text and the thinking of the model as they stream, in pieces of at most about 0.25 seconds."""
+    if not hasattr(stream, "__iter__"):
+        return
+    pending: dict[str, list[str]] = {"text": [], "thinking": []}
+    last = time.monotonic()
+
+    def flush() -> None:
+        for kind, parts in pending.items():
+            if parts:
+                emit("delta", {"channel": kind, "text": "".join(parts)})
+                parts.clear()
+
+    for event in stream:
+        kind = getattr(event, "type", None)
+        if kind == "text":
+            pending["text"].append(event.text)
+        elif kind == "thinking":
+            pending["thinking"].append(event.thinking)
+        else:
+            continue
+        if time.monotonic() - last >= 0.25:
+            flush()
+            last = time.monotonic()
+    flush()
+
+
+def _preview(text: str, limit: int) -> str:
+    text = text if isinstance(text, str) else str(text)
+    return text if len(text) <= limit else text[:limit].rstrip() + f" ... ({len(text) - limit} more characters)"
 
 
 def _summary(tool_input: Any) -> dict[str, Any]:
