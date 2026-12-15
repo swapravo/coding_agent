@@ -18,6 +18,7 @@ import anthropic
 
 from .agents import AgentSpec
 from .tools import ToolResult, run_tool
+from .tools import graph
 from .tools.paths import use_workspace
 
 DEFAULT_MODEL = "claude-opus-5-5"
@@ -127,7 +128,7 @@ def run_agent(
                 return ToolResult(str(error), is_error=True)
         return run_tool(name, tool_input)
 
-    with use_workspace(workspace) as root:
+    with use_workspace(workspace) as root, graph.watching(root):
         emit("start", {"agent": spec.name, "model": model, "workspace": str(root)})
         for turn in range(1, max_turns + 1):
             result.turns = turn

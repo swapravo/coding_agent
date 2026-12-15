@@ -7,15 +7,25 @@ The graph is built whenever it is requested:
   - graph_build always builds it.
   - graph_find and graph_ask build it first if it is missing, or if any file of the workspace
     changed since the last build. The agent never reads an old graph.
+
+A live watcher keeps the graph current between requests. After the first build, the tools start
+`graphify.watch` for the workspace. It is a local process. It rebuilds the graph about 1 second after
+a code file changes. When a request finds a changed file, it waits for the watcher (up to
+WATCH_WAIT_SECONDS) and then builds the graph itself if the watcher did not. The watcher stops when
+the run ends (see watching()). Set CODING_AGENT_GRAPH_WATCH=0 to turn it off.
 """
 
 from __future__ import annotations
 
+import atexit
+import contextlib
 import json
 import os
+import signal
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 from .paths import ToolError, resolve_in_workspace, workspace_root
@@ -23,6 +33,8 @@ from .paths import ToolError, resolve_in_workspace, workspace_root
 GRAPH_DIR = "graphify-out"
 BUILD_TIMEOUT_SECONDS = 300
 QUERY_TIMEOUT_SECONDS = 60
+WATCH_DEBOUNCE_SECONDS = 1.0
+WATCH_WAIT_SECONDS = 8.0
 MAX_OUTPUT_CHARS = 20_000
 MAX_NAME_CHARS = 200
 IGNORED_DIRS = {".git", GRAPH_DIR, "node_modules", ".venv", "venv", "__pycache__", ".pytest_cache", "dist", "build", ".coding_agent_runs"}
@@ -43,6 +55,14 @@ ASK_MODES = ("query", "path", "explain")
 
 # root -> signature of the files at the last build
 _BUILT: dict[Path, tuple[int, int, int]] = {}
+_GRAPH_MTIME: dict[Path, int] = {}  # root -> modification time of graph.json when we last used it
+_WATCHERS: dict[Path, subprocess.Popen] = {}
+
+
+def _env(root: Path) -> dict[str, str]:
+    env = {key: os.environ[key] for key in ENV_KEYS if key in os.environ}
+    env["GRAPHIFY_OUT"] = str(root / GRAPH_DIR)
+    return env
 
 
 def _signature(root: Path) -> tuple[int, int, int]:
@@ -75,8 +95,7 @@ def _neutral_dir() -> str:
 
 def _graphify(root: Path, *args: str, timeout: int, force: bool = False) -> subprocess.CompletedProcess:
     """Run one graphify command on `root` from an empty directory. -I keeps the import path clean."""
-    env = {key: os.environ[key] for key in ENV_KEYS if key in os.environ}
-    env["GRAPHIFY_OUT"] = str(root / GRAPH_DIR)
+    env = _env(root)
     if force:
         env["GRAPHIFY_FORCE"] = "1"  # let the graph shrink after code is deleted
     try:
@@ -119,14 +138,98 @@ def build_graph(root: Path) -> str:
         detail = _clean(done.stderr or done.stdout) or "no output"
         raise ToolError(f"the graph was not built (exit code {done.returncode}): {detail[:2000]}")
     _BUILT[root] = signature  # taken before the build, so a file that changed during the build triggers a new build
+    _GRAPH_MTIME[root] = _graph_mtime(root)
     return f"Graph built: {_counts(root)}. Files: {GRAPH_DIR}/graph.json and {GRAPH_DIR}/GRAPH_REPORT.md."
 
 
+def _graph_mtime(root: Path) -> int:
+    try:
+        return _graph_path(root).stat().st_mtime_ns
+    except OSError:
+        return 0
+
+
+def watcher_running(root: Path) -> bool:
+    process = _WATCHERS.get(root)
+    return process is not None and process.poll() is None
+
+
+def start_watcher(root: Path) -> bool:
+    """Start `graphify.watch` for the workspace, if it is not running. Return True if it runs."""
+    if os.environ.get("CODING_AGENT_GRAPH_WATCH", "1") == "0":
+        return False
+    if watcher_running(root):
+        return True
+    if not _graph_path(root).is_file():
+        return False  # the watcher only updates a graph. It does not make the first one.
+    try:
+        log = open(root / GRAPH_DIR / "watch.log", "ab")
+        process = subprocess.Popen(
+            [sys.executable, "-I", "-m", "graphify.watch", str(root), "--debounce", str(WATCH_DEBOUNCE_SECONDS)],
+            cwd=_neutral_dir(), env=_env(root), stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
+            start_new_session=True,  # a Ctrl+C in the terminal does not reach it. We stop it ourselves.
+        )
+        log.close()
+    except OSError:
+        return False
+    time.sleep(0.4)
+    if process.poll() is not None:  # for example watchdog is not installed
+        return False
+    _WATCHERS[root] = process
+    return True
+
+
+def stop_watcher(root: Path) -> None:
+    process = _WATCHERS.pop(root, None)
+    if process is None or process.poll() is not None:
+        return
+    try:
+        os.killpg(process.pid, signal.SIGTERM)
+        process.wait(timeout=5)
+    except (OSError, subprocess.TimeoutExpired):
+        process.kill()
+
+
+def stop_all_watchers() -> None:
+    for root in list(_WATCHERS):
+        stop_watcher(root)
+
+
+atexit.register(stop_all_watchers)
+
+
+@contextlib.contextmanager
+def watching(root: Path):
+    """The watcher of `root` runs inside this block (it starts at the first graph request) and stops after it."""
+    try:
+        yield
+    finally:
+        stop_watcher(root)
+
+
+def _wait_for_watcher(root: Path, signature: tuple[int, int, int]) -> bool:
+    """Wait for the watcher to rebuild the graph after the last file change. Return True if it did."""
+    deadline = time.monotonic() + WATCH_WAIT_SECONDS
+    while time.monotonic() < deadline and watcher_running(root):
+        mtime = _graph_mtime(root)
+        if mtime != _GRAPH_MTIME.get(root) and mtime >= signature[1]:
+            time.sleep(0.3)  # let the watcher finish writing its files
+            _BUILT[root] = signature
+            _GRAPH_MTIME[root] = _graph_mtime(root)
+            return True
+        time.sleep(0.2)
+    return False
+
+
 def ensure_graph(root: Path) -> bool:
-    """Build the graph if it is missing or old. Return True if a build ran."""
-    if _graph_path(root).is_file() and _BUILT.get(root) == _signature(root):
+    """Make the graph current. Return True if this call had to build it."""
+    signature = _signature(root)
+    if _graph_path(root).is_file() and _BUILT.get(root) == signature:
+        return False
+    if _graph_path(root).is_file() and watcher_running(root) and _wait_for_watcher(root, signature):
         return False
     build_graph(root)
+    start_watcher(root)
     return True
 
 

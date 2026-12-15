@@ -154,3 +154,78 @@ def test_cli_build_graph(workspace, capsys):
     assert cli.main(["--build-graph", "--workspace", str(workspace / "nope")]) == 2
     with pytest.raises(SystemExit):
         cli.main(["--workspace", str(workspace)])  # no agent and no --build-graph
+
+
+# ---- live watcher ----
+
+import time
+
+
+@pytest.fixture
+def live(monkeypatch):
+    monkeypatch.setenv("CODING_AGENT_GRAPH_WATCH", "1")
+    monkeypatch.setattr(graph, "WATCH_DEBOUNCE_SECONDS", 0.5)
+    yield
+    graph.stop_all_watchers()
+
+
+def test_watcher_starts_after_the_first_build_and_stops(workspace, live):
+    root = workspace.resolve()
+    assert not graph.watcher_running(root)
+    ok("graph_find", kind="definition", name="helper")
+    assert graph.watcher_running(root)
+    pid = graph._WATCHERS[root].pid
+    graph.stop_watcher(root)
+    assert not graph.watcher_running(root)
+    with pytest.raises(ProcessLookupError):
+        import os
+        os.kill(pid, 0)
+
+
+def test_watcher_keeps_the_graph_current_without_a_new_build(workspace, live):
+    root = workspace.resolve()
+    ok("graph_find", kind="definition", name="helper")
+    builds = []
+    real = graph.build_graph
+    graph.build_graph = lambda r: builds.append(r) or real(r)
+    try:
+        (workspace / "app.py").write_text(APP + "\n\ndef newer():\n    return helper(9)\n")
+        out = ok("graph_find", kind="callers", name="helper")
+    finally:
+        graph.build_graph = real
+    assert "newer" in out and "rebuilt" not in out
+    assert builds == []  # the watcher did the work
+
+
+def test_a_delete_still_gives_a_current_graph(workspace, live, monkeypatch):
+    monkeypatch.setattr(graph, "WATCH_WAIT_SECONDS", 3.0)
+    ok("graph_find", kind="definition", name="helper")
+    (workspace / "app.py").write_text("def only_this():\n    return 1\n")
+    assert "app.py:1" in ok("graph_find", kind="definition", name="only_this")
+    assert "helper" not in ok("graph_find", kind="outline", name="app.py")
+
+
+def test_run_agent_stops_its_watcher(workspace, live):
+    from coding_agent import loop
+    from test_loop import call, make_client, reply, text
+
+    client = make_client(reply([call("a", "graph_find", kind="definition", name="helper")], "tool_use"), reply([text("done")]))
+    result = loop.run_agent(get_agent("qa"), "x", workspace, client=client)
+    assert result.status == "done"
+    assert not graph._WATCHERS or not any(graph.watcher_running(r) for r in graph._WATCHERS)
+
+
+def test_no_watcher_when_turned_off(workspace, monkeypatch):
+    monkeypatch.setenv("CODING_AGENT_GRAPH_WATCH", "0")
+    ok("graph_find", kind="definition", name="helper")
+    assert not graph._WATCHERS
+
+
+def test_cli_watch_graph_stops_on_ctrl_c(workspace, live, monkeypatch, capsys):
+    def interrupt(_):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(time, "sleep", lambda s: interrupt(s) if s == 1 else None)
+    assert cli.main(["--watch-graph", "--workspace", str(workspace)]) == 0
+    assert "Watching" in capsys.readouterr().out
+    assert not any(graph.watcher_running(r) for r in graph._WATCHERS)

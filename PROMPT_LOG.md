@@ -166,3 +166,15 @@ Every prompt given in this project, recorded verbatim, in order, with what it pr
 **Produced:**
 - `agents.py`: every agent now gets `graph_build`, `graph_find`, `graph_ask` and the knowledge-graph prompt section
 - `tests/test_graph.py`: test for all 9 agents
+
+## 12. Live graph with graphify watch
+
+**Prompt:**
+
+> yes do it live using graphify watch. spin up an instance locally.
+
+**Produced:**
+- Live watcher in `coding_agent/tools/graph.py` (`graphify.watch` as a local process)
+- `python -m coding_agent --watch-graph --workspace DIR`
+- `watchdog` dependency; `tests/conftest.py`; 6 new tests in `tests/test_graph.py`
+- A watcher started on this project (pid in the reply)

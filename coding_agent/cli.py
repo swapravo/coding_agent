@@ -48,11 +48,45 @@ def _build_graph(workspace: Path) -> int:
     return 2 if result.is_error else 0
 
 
+def _watch_graph(workspace: Path) -> int:
+    import os
+    import time
+
+    from .tools import graph
+    from .tools.paths import ToolError
+
+    if not workspace.is_dir():
+        print(f"error: workspace not found: {workspace}", file=sys.stderr)
+        return 2
+    root = workspace.resolve()
+    os.environ["CODING_AGENT_GRAPH_WATCH"] = "1"
+    try:
+        print(graph.build_graph(root))
+    except ToolError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 2
+    if not graph.start_watcher(root):
+        print("error: the watcher did not start. Is the package 'watchdog' installed?", file=sys.stderr)
+        return 2
+    process = graph._WATCHERS[root]
+    print(f"Watching {root} (watcher pid {process.pid}). Log: {root / graph.GRAPH_DIR / 'watch.log'}. Press Ctrl+C to stop.", flush=True)
+    try:
+        while graph.watcher_running(root):
+            time.sleep(1)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        graph.stop_watcher(root)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="coding_agent", description="Run one agent of the multi-agent system.")
     parser.add_argument("--agent", choices=sorted(PROMPT_FILES))
     parser.add_argument("--build-graph", action="store_true",
                         help="Build the knowledge graph of --workspace, print its size, and stop. No agent runs.")
+    parser.add_argument("--watch-graph", action="store_true",
+                        help="Build the knowledge graph of --workspace, then keep it current with a live watcher until Ctrl+C. No agent runs.")
     parser.add_argument("--workspace", required=True, help="Directory where the agent reads and writes files. It is created if needed.")
     parser.add_argument("--prds", nargs="*", default=[], help="PRD files or directories (.md) to give to the agent.")
     parser.add_argument("--task", default=None, help="The task in words. The coder agent has a default task.")
@@ -64,10 +98,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--log-dir", default=".coding_agent_runs", help="Directory for the JSON-lines log of each run.")
     args = parser.parse_args(argv)
 
+    if args.watch_graph:
+        return _watch_graph(Path(args.workspace))
     if args.build_graph:
         return _build_graph(Path(args.workspace))
     if not args.agent:
-        parser.error("--agent is required unless you use --build-graph.")
+        parser.error("--agent is required unless you use --build-graph or --watch-graph.")
 
     task = args.task or (CODER_TASK if args.agent == "coder" else None)
     if not task:

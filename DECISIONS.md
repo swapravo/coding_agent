@@ -126,3 +126,11 @@ Every decision made in this project, in order, with the reason. Updated and comm
 
 - **D91. All 9 agents get the 3 graph tools.** D87 (coder, refactoring, QA only) no longer applies. The prompt section is added in one place (`_with_graph` in `agents.py`), so a new agent gets it too. The coder keeps its own text in its prompt. *Source: user.*
 - **D92. On a workspace with no code the graph build fails with an error.** The prompt tells the agents not to use the graph tools then. *Why: PRD agents often start in an empty workspace.*
+
+## Prompt 12 — Live graph with graphify watch
+
+- **D93. A live watcher keeps the graph current.** It is `graphify.watch`, started as a local process after the first graph build of a workspace, with a 1-second delay after the last change. *Source: user.*
+- **D94. The per-request check stays as a safety net (D84 still holds).** A request that finds a changed file waits up to 8 seconds for the watcher. If the watcher did not rebuild, the tool builds the graph itself. *Why: the watcher may be late, may have crashed, and does not let the graph shrink after a delete.*
+- **D95. One watcher per workspace, tied to the run.** It starts at the first graph request and stops when `run_agent` ends, and at program exit. It runs in its own process group so Ctrl+C in the terminal does not orphan it. `python -m coding_agent --watch-graph` keeps one running until Ctrl+C. `CODING_AGENT_GRAPH_WATCH=0` turns it off. *Why: no process is left behind.*
+- **D96. The watcher uses `python -I -m graphify.watch` instead of `graphify watch`.** *Why: the first form has no option for the delay, and the second one fixes it at 3 seconds.* Same safety rules as D88 (empty directory, small environment).
+- **D97. `watchdog` is a new dependency.** graphify needs it for `watch` but does not install it. The tests run without watchers, except the tests of the watcher.
