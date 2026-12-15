@@ -51,3 +51,17 @@ Every prompt given in this project, recorded verbatim, in order, with what it pr
 - `prompts/product_architect_designer_agent.md` rewritten: the agent now writes a Product PRD only.
 - Both prompts are written in ASD-STE100 Simplified Technical English.
 - `PROMPT_LOG.md` and `DECISIONS.md` updated.
+
+## 4. All seven agents output PRDs only; flesh out the rest
+
+**Prompt:**
+
+> yes all seven do, flesh it out.
+
+**Produced:**
+- `prompts/frontend_agent.md` (Frontend PRD)
+- `prompts/data_modelling_agent.md` (Data PRD)
+- `prompts/web_fetching_agent.md` (Integration PRD)
+- `prompts/refactoring_agent.md` (Refactoring PRD)
+- `prompts/qa_test_agent.md` (Test PRD)
+- All seven prompts now exist, all PRD-only, all in ASD-STE100 style.

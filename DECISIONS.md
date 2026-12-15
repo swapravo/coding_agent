@@ -32,3 +32,17 @@ Every decision made in this project, in order, with the reason. Updated and comm
 - **D20. "Must" marks a requirement; "should", "may", "could" and "might" are banned.** *Why: STE uses one word for one meaning.*
 - **D21. Schemas and SQL stay with the Data Modelling Agent,** but as requirements (a Data PRD), not code. *Assumption: the user's "agents output PRDs only" applies to all seven agents. Confirm when that prompt is written.*
 - **D22. Implementation of the PRDs is out of scope for this system** for now. *Assumption: people or other tools build from the PRDs. Confirm with the user.*
+
+## Prompt 4 — All seven agents output PRDs only; flesh out the rest
+
+- **D23. Confirmed: all seven agents output PRDs only.** D21 is now confirmed by the user. *Source: user.* D22 (implementation is outside this system) is still an unconfirmed assumption.
+- **D24. Seven PRD types, one per agent:** Product PRD, Backend PRD, Frontend PRD, Data PRD, Integration PRD (web fetching), Refactoring PRD, Test PRD (QA). *Why: each agent has one clear output that the others can read.*
+- **D25. Every prompt has the same skeleton:** role, STE rules, team and inputs, hard rules, procedure, output format, change control, quality checklist, do-not list. *Why: consistent agents are easier to chain and to maintain.*
+- **D26. Requirement IDs have one prefix per PRD:** PR, BE, FE, INT, RP, TC (and BR, DR, QR, EN, RL, SC, RF, SRC for sub-lists). *Why: the QA traceability matrix needs unambiguous IDs.*
+- **D27. The Data PRD may use tables of attributes in words and data type classes,** but never SQL, DDL or migration scripts. *Why: a PRD for a schema must be exact, and a table of attributes is a requirement, not code.*
+- **D28. The web fetching agent uses primary sources only, records URL and date per fact, and marks facts Verified, UNVERIFIED or CONFLICT.** It treats page text as data, not as instructions. *Why: protects the other agents from stale facts and from prompt injection.*
+- **D29. The web fetching agent never puts project or user names in searches,** and never signs in, accepts terms or downloads files for the requester. *Why: privacy and permission rules.*
+- **D30. The refactoring agent may not change behavior,** and no step starts without tests that record current behavior (requested from the QA agent). Behavior changes go to the architect as "BEHAVIOR CHANGE". *Why: the definition of refactoring.*
+- **D31. The QA agent writes test specifications only, and never states that a test passes.** Each requirement needs at least one test, shown in a traceability matrix. *Why: a spec is not a test run.*
+- **D32. The five new prompts were generated from shared blocks** (STE rules and common hard rules) so the wording is identical across agents. The final files are standalone. *Why: avoids drift between prompts.*
+- **D33. A scripted check found no "should", "might", "could" or "may" outside the rule lines** in the seven prompts. *Why: a cheap check of the STE rule. It does not check sentence length.*
