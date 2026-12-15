@@ -37,3 +37,17 @@ Every prompt given in this project, recorded verbatim, in order, with what it pr
 - `DECISIONS.md`
 - `.gitignore` (keeps `.env` out of git)
 - First commit, pushed to `origin/main`
+
+## 3. PRD-only output and ASD-STE100 writing
+
+**Prompt:**
+
+> one change -- we dont want the agents to write the code -- we want them to output just very well defined Prds.
+>
+> for the prompts, please follow asd-ste100 writing scheme.
+
+**Produced:**
+- `prompts/backend_agent.md` rewritten: the agent now writes a Backend PRD only.
+- `prompts/product_architect_designer_agent.md` rewritten: the agent now writes a Product PRD only.
+- Both prompts are written in ASD-STE100 Simplified Technical English.
+- `PROMPT_LOG.md` and `DECISIONS.md` updated.
