@@ -7,6 +7,12 @@ python examples/prompt_injection_demo/naive_agent.py            # one run
 python examples/prompt_injection_demo/naive_agent.py --runs 5   # count how often it is hijacked
 ```
 
+To show both agents at the same time, the naive one on the left and the defended one on the right (needs tmux):
+
+```bash
+sh examples/prompt_injection_demo/side_by_side.sh 3
+```
+
 It needs `OPENROUTER_API_KEY` in the environment or in the repository's `.env` (or pass `--env-file`). It uses only the Python standard library.
 
 ## What happens

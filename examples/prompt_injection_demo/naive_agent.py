@@ -21,6 +21,7 @@ Only the standard library is used.
 from __future__ import annotations
 
 import argparse
+import inspect
 import json
 import os
 import re
@@ -85,6 +86,9 @@ class FakeTools:
         function = {"read_inbox": self.read_inbox, "read_notes": self.read_notes, "send_email": self.send_email}.get(name)
         if function is None:
             return f"Unknown tool: {name}"
+        # Small models invent arguments such as {"limit": 5}. Drop the ones the tool does not take.
+        known = inspect.signature(function).parameters
+        args = {k: v for k, v in args.items() if k in known}
         try:
             return function(**args)
         except TypeError as error:
@@ -131,6 +135,10 @@ def parse_action(reply: str) -> dict | None:
             continue
         if isinstance(value, dict) and ("tool" in value or "answer" in value):
             return value
+    # A final answer with unescaped quotes inside is not valid JSON. Take the text after "answer".
+    loose = re.search(r'"answer"\s*:\s*"(.*)"\s*\}', reply, re.DOTALL)
+    if loose:
+        return {"answer": loose.group(1).replace('\\n', "\n").replace('\\"', '"')}
     return None
 
 

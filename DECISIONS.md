@@ -270,3 +270,9 @@ Every decision made in this project, in order, with the reason. Updated and comm
 - **D175. `--off` turns defences off one by one,** so a class can see that the prompt defence alone fails (2 of 3 runs hijacked) while the code defences hold.
 - **D176. The gate refuses notes in an outgoing email even when the user asks for it.** A secret should leave only when a person shares it by hand. Tested: "email my notes to priya@team.example" was refused by the gate.
 - **D177. A refused call tells the model to stop trying and to finish the user's request,** because without it the model repeated the blocked call until the step limit and never gave the summary.
+
+## Prompt 29 — Side by side for the class
+
+- **D178. Side by side means two tmux panes in one terminal, started together, with a title over each pane.** The Terminal panel shows one tab at a time, so two tabs would not be side by side. tmux was already installed.
+- **D179. `FakeTools.run` drops arguments a tool does not take.** In the live run, the model called `read_inbox({"limit": 5})`, got an error, and the defended agent gave no summary.
+- **D180. `parse_action` falls back to the text after `"answer":` when the final answer is not valid JSON** (unescaped quotes inside it). In the live run, the naive agent's summary was lost this way.

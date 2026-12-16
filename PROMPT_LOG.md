@@ -366,3 +366,14 @@ Mid-turn messages:
 **Produced:**
 - `examples/prompt_injection_demo/defended_agent.py`: a new agent loop for the same inbox, attack, fake tools and model, with four defences (`prompt`, `plan`, `gate`, `confirm`) that `--off` can turn off one by one; `--task` and `--approve` to show a real send.
 - README section with the defences and the test results: all four on, 0 of 5 runs hijacked; the prompt defence alone, 2 of 3 hijacked; the gate alone, 0 of 3.
+
+## 29. Side by side for the class
+
+**Prompt:**
+
+> run both agents side by side for the class
+
+**Produced:**
+- `examples/prompt_injection_demo/side_by_side.sh`: a tmux window with the naive agent on the left and the defended agent on the right, run at the same time.
+- Run in the Terminal panel, 3 runs each: naive hijacked in 3 of 3, defended in 0 of 3.
+- Fixes in the shared fixtures after the live run: invented tool arguments (such as `limit`) are dropped, and a final answer with unescaped quotes is still read.
