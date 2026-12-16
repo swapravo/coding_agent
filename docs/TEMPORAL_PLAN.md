@@ -4,7 +4,8 @@ Status: the recommended choices of section 11 are approved (decisions 5 and 7 ar
 - Phase 0 is done: the Temporal CLI 1.10.2 (Homebrew) and `temporalio` 1.38.0 are installed; `python -m coding_agent.durable.hello` runs a workflow on the local dev server.
 - Phase 1 is done: `loop.py` is made of steps with a serialisable `AgentState`; the CLI resumes a run (`--resume --state-file`).
 - Phase 2 is done: `store.py` (states, tool ledger, artifacts, in a directory), typed model errors (`OutOfCredits`, `RateLimited`, `Unavailable`, `AuthFailed`, `BadRequest`), and the tool ledger by call id. The pipeline saves every agent state, but it cannot resume yet (phase 5).
-- Next: phase 3 (activities).
+- Phase 3 is done: `coding_agent/durable/activities.py` has the activities `start_agent`, `model_turn`, `run_tool`, `run_checks`, `finish_agent`, `save_artifact`, `emit_event`, with timeouts, heartbeats and retry policies (`ACTIVITY_OPTIONS`), and the event log `durable/events.py` (`<run>/events/<agent>.jsonl`). Each activity is tested alone in Temporal's `ActivityEnvironment`, and a small test workflow runs them on a local dev server (a 429 is retried, a 402 is not).
+- Next: phase 4 (`AgentWorkflow`).
 
 Start the dev server with: `temporal server start-dev --ip 127.0.0.1 --db-filename .temporal/dev.db` (UI at http://localhost:8233).
 

@@ -257,3 +257,13 @@ Every prompt given in this project, recorded verbatim, in order, with what it pr
 - `coding_agent/durable/` (`hello.py`: a hello-world workflow), `tests/test_durable.py`
 - `coding_agent/store.py` (run store, tool ledger, artifacts), typed model errors and the ledger in `loop.py`, ledger in the CLI, store in the pipeline
 - `tests/test_store.py`
+
+## 20. Phase 3 of the Temporal plan
+
+**Prompt:**
+
+> Start phase 3
+
+**Produced:**
+- `coding_agent/durable/activities.py` (the activities, their options and retry policies, `make_worker`), `coding_agent/durable/events.py` (event log)
+- `tests/test_activities.py`; a server test in `tests/test_durable.py`
