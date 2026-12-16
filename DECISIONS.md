@@ -280,3 +280,11 @@ Every decision made in this project, in order, with the reason. Updated and comm
 ## Prompt 30 — Graphify and Obsidian access
 
 - **D181. Obsidian access is by files, not by the app: a vault is a folder of Markdown, so the file tools read and write it, and `graphify export obsidian` writes the graph as a vault.** The Obsidian command line (`obsidian-cli` inside the app) is off until the user turns it on in Settings > General > Advanced; I did not change that setting, because it belongs to the user. No Obsidian connector is set up in this session.
+
+## Prompt 31 — This repo as an Obsidian graph
+
+- **D182. The vault leaves out `vendor/` (the getdesign library).** It is 5,255 of the 6,445 nodes, so in the graph view the repo's own 1,190 nodes were lost among design-file headings. Without it, the view shows the agents, the Temporal code, the tests, the prompts and the logs.
+- **D183. Communities are named by graphify's hub names, not by an LLM.** `graphify label` would send the graph to an LLM; the hub names (for example "Prompt Log", "classify_api_error") are good enough, and no key or code leaves this computer.
+- **D184. The vault is in `graphify-out/obsidian`, which git ignores.** It is generated, the same as the rest of `graphify-out`, and the other project's vault is in the same place. A refresh replaces the notes but keeps `.obsidian/`, so Obsidian's open tabs and settings stay.
+- **D185. The graph view colours notes by the folder in each note's `source_file` property:** tests green, `coding_agent/durable` (Temporal) purple, the rest of `coding_agent` blue, prompts orange, examples teal, the logs and docs yellow. Notes without a folder (communities, the canvas) stay grey.
+- **D186. Obsidian's command line is still off, so the vault was opened through the app's own Open folder as vault dialog,** with computer use. I did not write to Obsidian's vault list file. The macOS folder picker needed full-screen control, which the user approved for that step; control was given back after it.

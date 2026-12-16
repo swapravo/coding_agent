@@ -386,3 +386,14 @@ Mid-turn messages:
 
 **Produced:**
 - A check only, no code change. graphify 0.9.130 is installed (`~/.local/bin/graphify`, plus `graphify` and `graphify-mcp` in `.venv`), and this repo's live graph watcher is running. Obsidian 1.12.7 is installed and open, with two vaults. Its command line ships in the app but is turned off in Obsidian's settings.
+
+## 31. This repo as an Obsidian graph
+
+**Prompt:**
+
+> okay, so build an obsidian graph out of this coding agent repo itself and make it visible on obsidian
+
+**Produced:**
+- Rebuilt this repo's graphify graph from the code (it was behind by a few commits).
+- `scripts/export_obsidian.py`: writes the graph as an Obsidian vault in `graphify-out/obsidian` (about 1,240 notes and a canvas), without the vendored design library, with named communities and the graph view coloured by folder. Run it again to refresh the notes; `--rebuild` updates the graph first.
+- Opened the vault in Obsidian (File > Open Vault > Open folder as vault) and showed the graph view.
