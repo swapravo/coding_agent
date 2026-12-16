@@ -12,6 +12,8 @@ pattern), so the message list never goes into the Temporal history.
   finish_agent   end the agent with a status that the workflow chose (max_turns, stopped)
   save_artifact  copy files of the workspace into a new version of an artifact
   emit_event     write an event of the workflow (stage, paused, ...) to the event log
+  reopen_agent   make a stopped state (api_error, stopped, max_turns) ready to run again
+  collect_prd    copy the PRD of a finished agent to <run>/prds/ and store it as an artifact
 
 The activities are synchronous (the SDK and the tools are synchronous), so the worker runs
 them in a thread pool (see `make_worker`). API keys never go into an activity input: the
@@ -138,6 +140,11 @@ class EventInput:
 
 
 @dataclass
+class PrdInput:
+    ref: AgentRef
+
+
+@dataclass
 class AgentSummary:
     """The small part of an AgentState that the workflow keeps."""
 
@@ -202,7 +209,7 @@ class AgentActivities:
 
     def all(self) -> list[Callable[..., Any]]:
         return [self.start_agent, self.model_turn, self.run_tool, self.run_checks, self.finish_agent,
-                self.save_artifact, self.emit_event]
+                self.save_artifact, self.emit_event, self.reopen_agent, self.collect_prd]
 
     # ---- shared ----
 
@@ -344,6 +351,50 @@ class AgentActivities:
     @activity.defn(name="emit_event")
     def emit_event(self, inp: EventInput) -> None:
         EventLog(inp.run_dir).append(inp.agent, inp.kind, inp.data)
+
+
+    @activity.defn(name="reopen_agent")
+    def reopen_agent(self, ref: AgentRef) -> AgentSummary:
+        store = RunStore(ref.run_dir)
+        try:
+            state = store.get_state(ref.state_key)
+            loop.resume(state)
+        except (OSError, ValueError, StoreError) as error:
+            raise _fail("wrong_step", f"state '{ref.state_key}' cannot continue: {error}") from error
+        EventLog(ref.run_dir).append(ref.agent, "reopened", {"turn": state.turn})
+        spec = self._spec(ref.agent, ref.run_tests)
+        return summarize(store.put_state(ref.agent, state), state, spec_hash(spec))
+
+    @activity.defn(name="collect_prd")
+    def collect_prd(self, inp: PrdInput) -> str | None:
+        """Copy the PRD of a finished agent to <run>/prds/ (for the next agents) and to a new artifact version."""
+        from coding_agent.pipeline import PRD_FILE, save_prd
+
+        ref = inp.ref
+        if ref.agent not in PRD_FILE:
+            return None
+        store = RunStore(ref.run_dir)
+        try:
+            state = store.get_state(ref.state_key)
+        except (OSError, ValueError, StoreError) as error:
+            raise _fail("store_error", f"cannot load state '{ref.state_key}': {error}") from error
+        if state.status != "done":
+            raise _fail("wrong_step", f"agent '{ref.agent}' is not done (status '{state.status}').")
+        prds = Path(ref.run_dir) / "prds"
+        prds.mkdir(parents=True, exist_ok=True)
+        save_prd(ref.agent, loop.result_of(state), Path(ref.workspace), prds)
+        base = PRD_FILE[ref.agent].removesuffix(".md")
+        files: dict[str, str] = {}
+        if (prds / base).is_dir():
+            files = {p.relative_to(prds / base).as_posix(): p.read_text(encoding="utf-8")
+                     for p in sorted((prds / base).rglob("*.md"))}
+        elif (prds / PRD_FILE[ref.agent]).is_file():
+            files = {PRD_FILE[ref.agent]: (prds / PRD_FILE[ref.agent]).read_text(encoding="utf-8")}
+        if not files:
+            return None
+        key = store.put_artifact(base, files)
+        EventLog(ref.run_dir).append(ref.agent, "artifact", {"key": key, "files": sorted(files)})
+        return key
 
 
 def make_worker(client: Any, task_queue: str, activities: AgentActivities, workflows: list[Any] | None = None,

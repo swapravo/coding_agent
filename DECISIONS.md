@@ -220,3 +220,15 @@ Every decision made in this project, in order, with the reason. Updated and comm
 - **D151. The turn limit is checked in the workflow, before each model turn,** and ends the agent with `max_turns` (resumable).
 - **D152. A saved history of a pause-and-resume run is in `tests/data/agent_workflow_history.json`, and a test replays it on every test run.** A change to the workflow code that breaks determinism fails this test. After an intended change, write it again with `WRITE_HISTORY_FIXTURE=1 pytest tests/test_workflows.py -k credits`. Local paths, host names and stack traces are removed from the file before it is saved.
 - **D153. The killed-worker test stops worker A while it retries a failing model turn, then starts worker B with an empty cache.** Worker B replays the history and makes only the missing model turn; the file that worker A wrote is not written again.
+
+## Prompt 22 — Phase 5: RunWorkflow
+
+- **D154. `RunWorkflow` runs the stages of `pipeline.STAGES` (plus the coder if chosen), one child `AgentWorkflow` per agent, all agents of a stage at the same time.** The tasks, the "no questions" text and the PRD hand-off are the same as in `pipeline.py`, so the two ways to run give the same prompts. Child ids are `<run id>--<agent>--<attempt>`.
+- **D155. After an agent is done, the activity `collect_prd` copies its PRD to `<run>/prds/` (with `pipeline.save_prd`) and saves it as a new artifact version.** The later agents read `<run>/prds/`, as in the pipeline.
+- **D156. A failed agent does not end the run (decision 4 of the plan).** When a stage ends with failed agents, the run goes to `needs_attention` and waits until every failed agent of the stage has a choice: `retry_agent(name)` or `skip_agent(name)`, or the run gets `stop`. Only the agents that you retry run again; the agents that are done do not.
+- **D157. A retry continues the saved state when it can.** For `api_error`, `stopped` and `max_turns`, the new child gets the last summary and runs `reopen_agent` first, so finished turns and tool calls are kept. After `max_turns` it gets `max_turns` more turns. After `failed` or `refused`, the agent starts again from its task.
+- **D158. `product_architect` cannot be skipped** (every later agent needs its PRD). When agents are skipped, the orchestrator's task names them and tells it to record each missing PRD as a conflict.
+- **D159. `resume` and `stop` on the run go to every running agent.** A signal to a child that ended in the meantime is ignored (that case made the first test fail: a signal to a finished child failed the whole run).
+- **D160. `AgentWorkflow.resume` now does nothing when the agent is not paused**, so a run-wide `resume` cannot skip a later pause. The saved history still replays.
+- **D161. An empty request, or one longer than `MAX_REQUEST_CHARS`, fails the run at once with a non-retryable `bad_input` error.**
+- **D162. The query `progress` of `RunWorkflow` gives the run status and, per agent, the status, attempts, child id, last summary, artifact key and error.** The page will use it in phase 6.

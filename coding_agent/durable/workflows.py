@@ -22,6 +22,7 @@ in the activities.
 
 from __future__ import annotations
 
+import asyncio
 import dataclasses
 from dataclasses import dataclass
 from datetime import timedelta
@@ -29,7 +30,7 @@ from typing import Any
 
 from temporalio import workflow
 from temporalio.common import RetryPolicy
-from temporalio.exceptions import ActivityError, ApplicationError
+from temporalio.exceptions import ActivityError, ApplicationError, ChildWorkflowError
 from temporalio.exceptions import TimeoutError as ActivityTimeout
 
 with workflow.unsafe.imports_passed_through():
@@ -62,7 +63,8 @@ class AgentWorkflow:
 
     @workflow.signal
     def resume(self) -> None:
-        self._resume = True
+        if self._paused:  # a resume that comes while the agent is not paused does nothing
+            self._resume = True
 
     @workflow.signal
     def stop(self) -> None:
@@ -80,6 +82,9 @@ class AgentWorkflow:
         start = self._start = inp.start
         if inp.resume_from is not None:
             self._summary = inp.resume_from
+            if self._summary.status != "running":  # a retry of an agent that stopped: continue its saved state
+                self._summary = await workflow.execute_activity_method(
+                    acts.AgentActivities.reopen_agent, self._ref(self._summary), **acts.ACTIVITY_OPTIONS["finish_agent"])
         else:
             self._summary = await workflow.execute_activity_method(
                 acts.AgentActivities.start_agent, start, **acts.ACTIVITY_OPTIONS["start_agent"])
@@ -89,8 +94,7 @@ class AgentWorkflow:
 
         while self._summary.status == "running":
             summary = self._summary
-            ref = acts.AgentRef(run_dir=start.run_dir, agent=start.agent, workspace=start.workspace,
-                                state_key=summary.state_key, run_tests=start.run_tests)
+            ref = self._ref(summary)
             if self._stop:
                 await self._finish(ref, "stopped", "stopped by the user.")
                 break
@@ -125,6 +129,11 @@ class AgentWorkflow:
 
     # ---- helpers ----
 
+    def _ref(self, summary: acts.AgentSummary) -> acts.AgentRef:
+        start = self._start
+        return acts.AgentRef(run_dir=start.run_dir, agent=start.agent, workspace=start.workspace,
+                             state_key=summary.state_key, run_tests=start.run_tests)
+
     async def _pause(self, kind: str, message: str) -> None:
         self._paused = kind
         await self._event("paused", {"reason": kind, "error": message})
@@ -154,3 +163,186 @@ def _cause(error: ActivityError) -> tuple[str, str]:
     if isinstance(cause, ActivityTimeout):
         return "timeout", f"the model call timed out after its retries: {cause}"
     return "error", str(cause or error)
+
+
+# ---- RunWorkflow: the whole flow for one request (phase 5) ------------------------------------
+
+with workflow.unsafe.imports_passed_through():
+    from coding_agent import loop as _loop
+    from coding_agent.pipeline import MAX_REQUEST_CHARS, NO_QUESTIONS, STAGES, TASKS
+    from coding_agent.prds import CODER_TASK
+
+NOT_SKIPPABLE = {"product_architect"}  # every later agent needs the Product PRD
+
+
+@dataclass
+class RunInput:
+    run_dir: str
+    request: str
+    options: acts.ModelOptions
+    include_coder: bool = False
+    max_turns: int = 25
+    continue_after_turns: int = 150
+    model_retry_initial_seconds: float = 2.0
+
+
+@dataclass
+class AgentRecord:
+    status: str = "pending"  # pending | running | done | failed | skipped | stopped
+    attempts: int = 0
+    child_id: str | None = None  # the AgentWorkflow id of the last attempt
+    summary: acts.AgentSummary | None = None
+    artifact: str | None = None  # the key of the PRD artifact
+    error: str | None = None
+
+
+@dataclass
+class RunOutcome:
+    status: str  # done | stopped
+    agents: dict[str, AgentRecord]
+
+
+@workflow.defn
+class RunWorkflow:
+    """product_architect -> backend, frontend, data_modelling (children, at the same time) -> orchestrator -> coder.
+
+    A failed agent does not end the run. The run waits (`needs_attention`) until each failed agent
+    of the stage gets the signal `retry_agent(name)` or `skip_agent(name)`, or the run gets `stop`.
+    A retry continues the agent's saved state when it can (api_error, max_turns); else it starts again.
+    `resume` goes to every running agent (after credits were added); `stop` goes to every running agent.
+    """
+
+    def __init__(self) -> None:
+        self._agents: dict[str, AgentRecord] = {}
+        self._status = "running"  # running | needs_attention | done | stopped
+        self._decisions: dict[str, str] = {}
+        self._stop = False
+        self._children: dict[str, Any] = {}
+        self._run_dir = ""
+
+    # ---- signals and query ----
+
+    @workflow.signal
+    async def resume(self) -> None:
+        await self._signal_children(AgentWorkflow.resume)
+
+    @workflow.signal
+    async def stop(self) -> None:
+        self._stop = True
+        await self._signal_children(AgentWorkflow.stop)
+
+    async def _signal_children(self, signal: Any) -> None:
+        for handle in list(self._children.values()):
+            try:
+                await handle.signal(signal)
+            except ApplicationError:  # the child ended in the meantime; there is nothing to signal
+                pass
+
+    @workflow.signal
+    def retry_agent(self, name: str) -> None:
+        if self._agents.get(name, AgentRecord()).status == "failed":
+            self._decisions[name] = "retry"
+
+    @workflow.signal
+    def skip_agent(self, name: str) -> None:
+        if name not in NOT_SKIPPABLE and self._agents.get(name, AgentRecord()).status == "failed":
+            self._decisions[name] = "skip"
+
+    @workflow.query
+    def progress(self) -> dict[str, Any]:
+        return {"status": self._status, "agents": {n: dataclasses.asdict(r) for n, r in self._agents.items()}}
+
+    # ---- the flow ----
+
+    @workflow.run
+    async def run(self, inp: RunInput) -> RunOutcome:
+        if not inp.request.strip() or len(inp.request) > MAX_REQUEST_CHARS:
+            raise ApplicationError(f"the request must have 1 to {MAX_REQUEST_CHARS} characters.",
+                                   type="bad_input", non_retryable=True)
+        self._run_dir = inp.run_dir
+        stages = [list(s) for s in STAGES] + ([["coder"]] if inp.include_coder else [])
+        self._agents = {agent: AgentRecord() for stage in stages for agent in stage}
+
+        for index, stage in enumerate(stages):
+            pending = list(stage)
+            while pending and not self._stop:
+                await asyncio.gather(*(self._run_agent(inp, agent, index) for agent in pending))
+                failed = [a for a in stage if self._agents[a].status == "failed"]
+                if not failed or self._stop:
+                    break
+                self._status = "needs_attention"
+                await self._event("run", "needs_attention", {"failed": failed})
+                await workflow.wait_condition(lambda: self._stop or all(a in self._decisions for a in failed))
+                self._status = "running"
+                pending = []
+                for agent in failed:
+                    decision = self._decisions.pop(agent, None)
+                    if decision == "retry":
+                        pending.append(agent)
+                    elif decision == "skip":
+                        self._agents[agent].status = "skipped"
+                        await self._event(agent, "stage", {"status": "skipped"})
+            if self._stop or any(self._agents[a].status == "stopped" for a in stage):
+                self._status = "stopped"
+                break
+        else:
+            self._status = "done"
+        await self._event("run", "run_done", {"status": self._status})
+        return RunOutcome(status=self._status, agents=dict(self._agents))
+
+    async def _run_agent(self, inp: RunInput, agent: str, stage_index: int) -> None:
+        record = self._agents[agent]
+        record.attempts += 1
+        record.status, record.error = "running", None
+        previous = record.summary if record.summary and record.summary.status in _loop.RESUMABLE else None
+        max_turns = inp.max_turns
+        if previous is not None and previous.status == "max_turns":
+            max_turns = previous.turn + inp.max_turns  # a retry after the turn limit gets more turns
+        start = acts.StartAgentInput(run_dir=inp.run_dir, agent=agent, workspace=self._workspace(inp, agent),
+                                     task=self._task(inp, agent), prd_paths=[f"{inp.run_dir}/prds"] if stage_index else [])
+        child = AgentWorkflowInput(start=start, options=inp.options, max_turns=max_turns,
+                                   continue_after_turns=inp.continue_after_turns,
+                                   model_retry_initial_seconds=inp.model_retry_initial_seconds, resume_from=previous)
+        record.child_id = f"{workflow.info().workflow_id}--{agent}--{record.attempts}"
+        await self._event(agent, "stage", {"status": "running", "attempt": record.attempts, "child": record.child_id})
+        try:
+            handle = await workflow.start_child_workflow(AgentWorkflow.run, child, id=record.child_id)
+            self._children[agent] = handle
+            if self._stop:  # the stop came while the child started
+                await self._signal_children(AgentWorkflow.stop)
+            summary = await handle
+        except ChildWorkflowError as error:
+            record.status, record.error = "failed", str(error.cause or error)
+            await self._event(agent, "stage", {"status": "failed", "error": record.error})
+            return
+        finally:
+            self._children.pop(agent, None)
+        record.summary = summary
+        if summary.status == "done":
+            ref = acts.AgentRef(run_dir=inp.run_dir, agent=agent, workspace=start.workspace, state_key=summary.state_key)
+            record.artifact = await workflow.execute_activity_method(
+                acts.AgentActivities.collect_prd, acts.PrdInput(ref), **acts.ACTIVITY_OPTIONS["save_artifact"])
+            record.status = "done"
+        elif summary.status == "stopped":
+            record.status = "stopped"
+        else:
+            record.status, record.error = "failed", summary.error or summary.status
+        await self._event(agent, "stage", {"status": record.status, "error": record.error})
+
+    def _workspace(self, inp: RunInput, agent: str) -> str:
+        return f"{inp.run_dir}/app" if agent == "coder" else f"{inp.run_dir}/work/{agent}"
+
+    def _task(self, inp: RunInput, agent: str) -> str:
+        if agent == "coder":
+            return CODER_TASK
+        task = TASKS[agent].format(request=inp.request.strip()) + NO_QUESTIONS
+        skipped = [a for a, r in self._agents.items() if r.status == "skipped"]
+        if agent == "orchestrator" and skipped:
+            task += ("\n\nThe PRD of these agents is missing, because the user chose to continue without it: "
+                     + ", ".join(skipped) + ". Record each missing PRD as a conflict in the Reconciliation PRD.")
+        return task
+
+    async def _event(self, agent: str, kind: str, data: dict[str, Any]) -> None:
+        await workflow.execute_activity_method(
+            acts.AgentActivities.emit_event, acts.EventInput(self._run_dir, agent, kind, data),
+            **acts.ACTIVITY_OPTIONS["emit_event"])
