@@ -431,3 +431,12 @@ Mid-turn:
 - `coding_agent/metrics.py`: `python -m coding_agent.metrics <run id>` reads the run back from Langfuse and prints metrics 1–6, 8 and 9.
 - `tests/test_telemetry.py`: 9 tests, including a full durable run that must form one connected trace. Suite: 164 passed, 1 skipped.
 - A live run on OpenRouter (glm-5.3), stopped after stage 2 started, at the user's request to keep it short. Its metrics were read back from Langfuse.
+
+## 34. Langfuse sign-in
+
+**Prompt:**
+
+> login creds?
+
+**Produced:**
+- An answer only: the sign-in is in `observability/langfuse/.env` (`LANGFUSE_INIT_USER_EMAIL`, `LANGFUSE_INIT_USER_PASSWORD`). The password is not copied into chat or logs.
