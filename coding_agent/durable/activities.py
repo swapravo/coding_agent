@@ -315,6 +315,8 @@ class AgentActivities:
         with use_workspace(ref.workspace) as root:
             events = loop.apply_checks(state, spec, loop.run_checks(spec, state, root))
             loop.write_report(spec, state, root)
+        if state.status == "done" and state.final_text:  # the page shows the final message of each agent
+            events.insert(0, ("output", {"text": state.final_text[:30000]}))
         for kind, data in events:
             emit(kind, data)
         return summarize(store.put_state(ref.agent, state), state, spec_hash(spec))

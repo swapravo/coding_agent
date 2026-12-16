@@ -316,3 +316,22 @@ Every prompt given in this project, recorded verbatim, in order, with what it pr
 **Produced:**
 - `coding_agent/tools/paths.py`: `is_blocked` compares `.git` and `.env` names without case (`casefold`).
 - `tests/test_file_tools.py`: `test_blocked_names_ignore_case` (`.GIT/hooks/pre-commit`, `.Git/config`, `sub/.gIt/HEAD`, `.ENV`, `.Env.local`, `.env.EXAMPLE.bak`). Without the fix, 5 of the 6 cases fail.
+
+## 23. Phase 6 of the Temporal plan
+
+**Prompt:**
+
+> Start phase 6
+
+Mid-turn messages:
+
+> where is it hosted? show it in the browser tab
+
+> no i mean the coding agent
+
+**Produced:**
+- `coding_agent/worker.py` (the Temporal worker)
+- `coding_agent/web.py`: `--engine temporal` (default) and `--engine local`; event-log tail; recovery of running runs; `/api/resume`, `/api/retry`, `/api/skip`
+- `coding_agent/web_static/index.html`: Paused / Resume, Failed / Retry / Skip, engine label, reattach to an active run
+- `tests/test_web.py`
+- A live run on OpenRouter with the worker killed in the middle

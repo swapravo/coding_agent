@@ -243,3 +243,14 @@ Every decision made in this project, in order, with the reason. Updated and comm
 
 - **D166. `is_blocked` compares names with `casefold()`, on every disk.** On a case-insensitive disk (the macOS default), `.GIT` is the `.git` folder, so the lowercase-only check let the agent write git hooks and read `.ENV` files. The check also applies on case-sensitive disks: names such as `.GIT` or `.ENV` have no good use in a workspace. Source: the security scan of prompt 24.
 - **D167. `.env.example` stays allowed in any case (`.ENV.EXAMPLE` too), because it is the same name without case.**
+
+## Prompt 23 — Phase 6: worker, web server and page on Temporal
+
+- **D163. `python -m coding_agent.worker` runs both workflows and all activities, and it is the only process that reads the API key** (`--provider`, `--env-file`; only `OPENROUTER_API_KEY` is read). Ctrl-C or SIGTERM stops it cleanly; runs wait on the server until a worker starts again.
+- **D164. The web server has two engines.** `--engine temporal` (default) starts one `RunWorkflow` per request (id `run-<run id>`) and needs no API key. `--engine local` keeps the old thread-based pipeline for use without a Temporal server.
+- **D165. The page's events come from the run's event log files.** A tail thread reads the complete new lines of `<run>/events/*.jsonl` every 0.2 s, sorts them by time and gives them ids for the event stream (so `Last-Event-ID` reconnects still work). The run's end comes from the workflow result, not from the log.
+- **D166. The web server writes `<run>/run.json` and, at start, shows again every run whose workflow still runs** (`TemporalApp.recover`). With a fixed `--runs-dir`, a restart of the web server loses nothing. `runs/` is ignored by git.
+- **D167. Page controls:** a `paused` event shows "Paused: no credits" with a Resume button (`/api/resume/<id>` → `RunWorkflow.resume`); a `needs_attention` event shows each failed agent with Retry and Skip (no Skip for the Product architect); Stop sends `stop`. Retries, API errors, "continues its saved state", saved PRD artifacts and continue-as-new show as rows. The page attaches to the active run when it loads, and the header shows the engine.
+- **D168. When an agent is done, `run_checks` also writes an `output` event with its final message,** so the page's output panel works as before.
+- **D169. Live check (OpenRouter, glm-5.3, request "a tiny habit tracker"):** the worker was killed with SIGKILL while the three stage-2 agents ran. The page and the workflows stayed. After the worker started again, Temporal ran the three lost model turns again (attempt 2, after the 60 s heartbeat timeout), and the agents continued from their saved states. The Product PRD was not made again.
+- **D170. The web page is served only on this computer, at http://127.0.0.1:8765; the Temporal UI is at http://localhost:8233.** Nothing is deployed. *Source: user question "where is it hosted?".*

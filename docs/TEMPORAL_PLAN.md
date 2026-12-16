@@ -7,7 +7,15 @@ Status: the recommended choices of section 11 are approved (decisions 5 and 7 ar
 - Phase 3 is done: `coding_agent/durable/activities.py` has the activities `start_agent`, `model_turn`, `run_tool`, `run_checks`, `finish_agent`, `save_artifact`, `emit_event`, with timeouts, heartbeats and retry policies (`ACTIVITY_OPTIONS`), and the event log `durable/events.py` (`<run>/events/<agent>.jsonl`). Each activity is tested alone in Temporal's `ActivityEnvironment`, and a small test workflow runs them on a local dev server (a 429 is retried, a 402 is not).
 - Phase 4 is done: `coding_agent/durable/workflows.py` has `AgentWorkflow` (the loop over the activities, the turn limit, the signals `resume` and `stop`, the query `progress`, the pause on `out_of_credits`, continue-as-new after `continue_after_turns` model turns). `tests/test_workflows.py` runs it on a local dev server with fake models, including a 402 then `resume`, a worker killed in the middle of a run, and a replay of a saved history (`tests/data/agent_workflow_history.json`).
 - Phase 5 is done: `RunWorkflow` in `coding_agent/durable/workflows.py` runs the stages with one child `AgentWorkflow` per agent (the three stage-2 agents at the same time), copies each PRD to `<run>/prds/` and to an artifact (`collect_prd`), waits in `needs_attention` for `retry_agent(name)` / `skip_agent(name)` / `stop` when an agent fails, and passes `resume` and `stop` to the running agents. A retry continues the saved state of the agent (`reopen_agent`) when it can. `tests/test_run_workflow.py` runs the whole flow with fake models.
-- Next: phase 6 (worker process, event log on the page, Resume / Retry / Skip on the page, the web server starts workflows).
+- Phase 6 is done: `python -m coding_agent.worker` runs the workflows and activities and holds the API keys; `python -m coding_agent.web --engine temporal` starts a `RunWorkflow` for each request, reads the events from `<run>/events/*.jsonl`, finds running runs again after a restart, and the page has Resume, Retry and Skip. `--engine local` keeps the old in-process runs. Live check on OpenRouter (glm-5.3): the worker was killed with SIGKILL while three agents ran; after a restart of the worker, the three lost model turns ran again (attempt 2) and the run continued.
+- Next: phase 7 (object-store workspace, more than one worker machine, workflow versioning, retention, alerts).
+
+How to run:
+```
+temporal server start-dev --ip 127.0.0.1 --db-filename .temporal/dev.db
+python -m coding_agent.worker --provider openrouter --env-file .env
+python -m coding_agent.web --engine temporal --runs-dir runs      # http://127.0.0.1:8765
+```
 
 Start the dev server with: `temporal server start-dev --ip 127.0.0.1 --db-filename .temporal/dev.db` (UI at http://localhost:8233).
 
