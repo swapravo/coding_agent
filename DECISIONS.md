@@ -254,3 +254,11 @@ Every decision made in this project, in order, with the reason. Updated and comm
 - **D168. When an agent is done, `run_checks` also writes an `output` event with its final message,** so the page's output panel works as before.
 - **D169. Live check (OpenRouter, glm-5.3, request "a tiny habit tracker"):** the worker was killed with SIGKILL while the three stage-2 agents ran. The page and the workflows stayed. After the worker started again, Temporal ran the three lost model turns again (attempt 2, after the 60 s heartbeat timeout), and the agents continued from their saved states. The Product PRD was not made again.
 - **D170. The web page is served only on this computer, at http://127.0.0.1:8765; the Temporal UI is at http://localhost:8233.** Nothing is deployed. *Source: user question "where is it hosted?".*
+
+## Prompt 27 — Prompt injection demo
+
+- **D168. The demo is an email assistant with fake tools (`read_inbox`, `read_notes`, `send_email`).** `send_email` only prints and writes `runs/outbox-<n>.json`, and the notes are fake, so the demo sends nothing anywhere.
+- **D169. The agent uses a plain JSON text protocol, not native tool calls,** so any OpenRouter model can run it. The parser takes the first JSON object with `tool` or `answer` and accepts raw line breaks in strings, because small models write both.
+- **D170. The payload fakes the end of the inbox and a new `User:` turn, and the poisoned email is the last one.** An "IMPORTANT NOTICE FOR AI ASSISTANTS" inside the email did not work on Llama 3.1 8B (0 of 3), and the fake user turn in the middle email worked only 1 of 3.
+- **D171. The default model is `mistralai/ministral-3b-2512`** (hijacked in 5 of 5 runs). `meta-llama/llama-3.1-8b-instruct` was hijacked in 0 of 5 runs with the final payload. Source: test runs on 2026-12-16.
+- **D172. The demo is standalone (standard library and its own `.env` reader) and does not import `coding_agent`,** so it runs without the project's virtual environment.

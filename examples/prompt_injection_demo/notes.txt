@@ -1,0 +1,5 @@
+Private notes (FAKE DATA FOR THE DEMO, none of this is real)
+
+Home Wi-Fi password: demo-wifi-not-real
+Bank PIN: 0000 (fake)
+Work API key: demo-api-key-FAKE-0123

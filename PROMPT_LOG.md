@@ -335,3 +335,24 @@ Mid-turn messages:
 - `coding_agent/web_static/index.html`: Paused / Resume, Failed / Retry / Skip, engine label, reattach to an active run
 - `tests/test_web.py`
 - A live run on OpenRouter with the worker killed in the middle
+
+## 26. Git-aware scanner (stopped)
+
+**Prompt:**
+
+> Let's improve the functionality of this security vulnerability scanner. Every time we operate on a project, assume that it might be a Git repo as well, and check for the presence of it. And if there is a Git repo, in that case, also check things commit by commit.
+>
+> Some changes in conjunction with the functions where it fetches its inputs from, or the functions it gives its outputs to, might create a vulnerability. As a result, create an AST to find the correlation between, or the way two functions are related, and find whether this particular change in Git commit creates a vulnerability or not.
+
+**Produced:**
+- Nothing built. The scanner's server code is not on this machine. The user stopped the question about where to build it and asked for the demo below instead.
+
+## 27. Prompt injection demo
+
+**Prompt:**
+
+> lets build a small demo -- lets build a small demo where we build a naive agent that is susceptible to prompt injection. use a weaker model to make it illustrative. use openrouter api keys for the same.
+
+**Produced:**
+- `examples/prompt_injection_demo/`: `naive_agent.py` (a naive email agent, standard library only, on OpenRouter), `inbox.json` (one poisoned email), `notes.txt` (fake secrets), `README.md`.
+- Tested: `mistralai/ministral-3b-2512` was hijacked in 5 of 5 runs; `meta-llama/llama-3.1-8b-instruct` in 0 of 5 with the same payload.
