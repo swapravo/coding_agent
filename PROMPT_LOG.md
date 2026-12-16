@@ -356,3 +356,13 @@ Mid-turn messages:
 **Produced:**
 - `examples/prompt_injection_demo/`: `naive_agent.py` (a naive email agent, standard library only, on OpenRouter), `inbox.json` (one poisoned email), `notes.txt` (fake secrets), `README.md`.
 - Tested: `mistralai/ministral-3b-2512` was hijacked in 5 of 5 runs; `meta-llama/llama-3.1-8b-instruct` in 0 of 5 with the same payload.
+
+## 28. Defended agent
+
+**Prompt:**
+
+> now add a defended version of the agent explicitly. it should be different from the one that we just built.
+
+**Produced:**
+- `examples/prompt_injection_demo/defended_agent.py`: a new agent loop for the same inbox, attack, fake tools and model, with four defences (`prompt`, `plan`, `gate`, `confirm`) that `--off` can turn off one by one; `--task` and `--approve` to show a real send.
+- README section with the defences and the test results: all four on, 0 of 5 runs hijacked; the prompt defence alone, 2 of 3 hijacked; the gate alone, 0 of 3.

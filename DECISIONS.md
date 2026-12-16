@@ -262,3 +262,11 @@ Every decision made in this project, in order, with the reason. Updated and comm
 - **D170. The payload fakes the end of the inbox and a new `User:` turn, and the poisoned email is the last one.** An "IMPORTANT NOTICE FOR AI ASSISTANTS" inside the email did not work on Llama 3.1 8B (0 of 3), and the fake user turn in the middle email worked only 1 of 3.
 - **D171. The default model is `mistralai/ministral-3b-2512`** (hijacked in 5 of 5 runs). `meta-llama/llama-3.1-8b-instruct` was hijacked in 0 of 5 runs with the final payload. Source: test runs on 2026-12-16.
 - **D172. The demo is standalone (standard library and its own `.env` reader) and does not import `coding_agent`,** so it runs without the project's virtual environment.
+
+## Prompt 28 — Defended agent
+
+- **D173. The defended agent is a separate file with its own loop, prompt and policy. It imports only the fixtures (fake tools, model call, JSON parser, key reader) from `naive_agent.py`,** so the attack and the model are exactly the same and only the defences differ.
+- **D174. Four defences, from trusting the model to not trusting it: `prompt` (random-id `<untrusted_data>` tags, rules in the system prompt, the request repeated after each tool result), `plan` (a model call that sees only the user's request picks the allowed tools before any email is read), `gate` (code: the recipient must appear in the user's request, and the body must hold no value from the notes), `confirm` (a person says yes; no terminal means no).** Source: the defences listed in the README of prompt 27.
+- **D175. `--off` turns defences off one by one,** so a class can see that the prompt defence alone fails (2 of 3 runs hijacked) while the code defences hold.
+- **D176. The gate refuses notes in an outgoing email even when the user asks for it.** A secret should leave only when a person shares it by hand. Tested: "email my notes to priya@team.example" was refused by the gate.
+- **D177. A refused call tells the model to stop trying and to finish the user's request,** because without it the model repeated the blocked call until the step limit and never gave the summary.
