@@ -245,3 +245,15 @@ Every prompt given in this project, recorded verbatim, in order, with what it pr
 - `coding_agent/loop.py`: the loop is split into steps with one serialisable `AgentState` (phase 1 of `docs/TEMPORAL_PLAN.md`); `run_agent` can continue from a saved state
 - `coding_agent/cli.py`: `--state-file` and `--resume`
 - `tests/test_state.py`
+
+## 19. Install Temporal and continue
+
+**Prompt:**
+
+> Install and continue
+
+**Produced:**
+- Temporal CLI 1.10.2 (Homebrew), `temporalio` 1.38.0 in the venv and in `pyproject.toml`
+- `coding_agent/durable/` (`hello.py`: a hello-world workflow), `tests/test_durable.py`
+- `coding_agent/store.py` (run store, tool ledger, artifacts), typed model errors and the ledger in `loop.py`, ledger in the CLI, store in the pipeline
+- `tests/test_store.py`

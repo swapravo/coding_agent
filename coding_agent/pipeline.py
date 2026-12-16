@@ -18,6 +18,7 @@ from typing import Any, Callable
 from . import loop
 from .agents import get_agent
 from .prds import CODER_TASK, build_user_message
+from .store import RunStore
 
 Emit = Callable[[dict[str, Any]], None]
 
@@ -82,6 +83,7 @@ def run_pipeline(
     run_dir.mkdir(parents=True, exist_ok=True)
     prds = run_dir / "prds"
     prds.mkdir(exist_ok=True)
+    store = RunStore(run_dir / "store")  # the state of each agent after each step (resume comes in a later phase)
 
     def run_one(agent: str) -> str:
         def agent_emit(kind: str, data: dict[str, Any]) -> None:
@@ -101,7 +103,8 @@ def run_pipeline(
                 message = build_user_message(task, [prds] if any(prds.rglob("*.md")) else [])
                 workspace = run_dir / "work" / agent
             result = loop.run_agent(spec, message, workspace, client=client, model=model, compat=compat,
-                                    max_turns=max_turns, max_tokens=max_tokens, cancel=cancel, on_event=agent_emit)
+                                    max_turns=max_turns, max_tokens=max_tokens, cancel=cancel, on_event=agent_emit,
+                                    on_state=lambda state: store.put_state(agent, state), ledger=store.ledger(agent))
         except Exception as error:  # a broken agent must not break the whole run
             agent_emit("done", {"status": "failed", "error": f"{type(error).__name__}: {error}"[:300], "turns": 0, "files": 0, "usage": {}})
             return "failed"

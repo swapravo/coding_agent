@@ -1,6 +1,14 @@
 # Plan: durable agents with Temporal
 
-Status: the recommended choices of section 11 are approved (decisions 5 and 7 are still open). Phase 1 is done: `loop.py` is made of steps with a serialisable state, and the CLI can resume a run (`--resume --state-file`). Temporal itself is not installed yet (phase 0). This file answers "how does each agent need to be built so that a crash, such as running out of credits, resumes at the stage where it stopped".
+Status: the recommended choices of section 11 are approved (decisions 5 and 7 are still open).
+- Phase 0 is done: the Temporal CLI 1.10.2 (Homebrew) and `temporalio` 1.38.0 are installed; `python -m coding_agent.durable.hello` runs a workflow on the local dev server.
+- Phase 1 is done: `loop.py` is made of steps with a serialisable `AgentState`; the CLI resumes a run (`--resume --state-file`).
+- Phase 2 is done: `store.py` (states, tool ledger, artifacts, in a directory), typed model errors (`OutOfCredits`, `RateLimited`, `Unavailable`, `AuthFailed`, `BadRequest`), and the tool ledger by call id. The pipeline saves every agent state, but it cannot resume yet (phase 5).
+- Next: phase 3 (activities).
+
+Start the dev server with: `temporal server start-dev --ip 127.0.0.1 --db-filename .temporal/dev.db` (UI at http://localhost:8233).
+
+This file answers "how does each agent need to be built so that a crash, such as running out of credits, resumes at the stage where it stopped".
 
 ## 1. The problem, from the live runs
 

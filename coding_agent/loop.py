@@ -15,6 +15,10 @@ The loop is made of steps (see docs/TEMPORAL_PLAN.md, phase 1):
 - The pure functions `apply_turn`, `apply_tool_result`, `apply_checks` and `finish` put the
   result of an effect into the state. They return the events for the page. They do no I/O.
 
+API errors become typed errors (`OutOfCredits`, `RateLimited`, `Unavailable`, `AuthFailed`,
+`BadRequest`). Tool calls that are not safe to run twice keep their result in a ledger by
+call id, so a step that runs again after a crash does not change the files twice.
+
 `run_agent` calls these steps in a `while` loop. It can start from a saved state, so a run
 that stopped (no credits, rate limit, network, a crash) can continue from its last step.
 A later phase calls the same steps from Temporal activities.
@@ -26,7 +30,7 @@ import json
 import time
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Protocol
 
 import anthropic
 
@@ -46,6 +50,9 @@ STATE_VERSION = 1
 
 # Tools that change files. The loop records the paths for the report.
 WRITE_TOOLS = {"write_file", "replace_symbol", "add_symbol", "delete_symbol"}
+# Tools that are not safe to run twice (a second add_symbol adds a second copy; a second
+# write_file without overwrite fails). With a ledger, their result is stored by call id.
+RECORDED_TOOLS = WRITE_TOOLS
 
 # A run with one of these statuses stopped before its work was complete, and it can continue
 # from its saved state. "stopped" is a stop by the user here; a stop by the model is final.
@@ -66,6 +73,68 @@ class RunResult:
         "input_tokens": 0, "output_tokens": 0, "cache_read_input_tokens": 0, "cache_creation_input_tokens": 0,
     })
     error: str | None = None
+    error_kind: str | None = None  # for api_error: out_of_credits | rate_limited | unavailable | auth_failed | bad_request
+
+
+# ---- typed model errors --------------------------------------------------------------------
+
+
+class ModelError(Exception):
+    """A model call that failed. `retryable` says if the same call can work later without a change."""
+
+    kind = "model_error"
+    retryable = False
+
+    def __init__(self, message: str, status_code: int | None = None) -> None:
+        super().__init__(message)
+        self.message = message
+        self.status_code = status_code
+
+
+class OutOfCredits(ModelError):
+    kind = "out_of_credits"  # not retried automatically: the run waits until the account has credits
+
+
+class RateLimited(ModelError):
+    kind, retryable = "rate_limited", True
+
+
+class Unavailable(ModelError):
+    kind, retryable = "unavailable", True  # network, timeout, 5xx, overloaded
+
+
+class AuthFailed(ModelError):
+    kind = "auth_failed"
+
+
+class BadRequest(ModelError):
+    kind = "bad_request"
+
+
+def classify_api_error(error: Exception) -> ModelError:
+    """Map an SDK error to a typed error."""
+    if isinstance(error, anthropic.APIConnectionError):  # includes timeouts
+        return Unavailable("could not reach the API.")
+    if not isinstance(error, anthropic.APIStatusError):
+        return ModelError(str(error))
+    status = error.status_code
+    message = f"API error, HTTP status {status}: {error.message}"
+    # 402 is OpenRouter's "no credits". The Anthropic API answers 400 with a message about the
+    # credit balance; there is no stable code for it, so the text is checked.
+    if status == 402 or (status == 400 and "credit balance" in str(error.message).lower()):
+        return OutOfCredits(message, status)
+    if status == 429:
+        return RateLimited("rate limited. Wait and run again.", status)
+    if status in (401, 403):
+        return AuthFailed(message, status)
+    if status >= 500 or status in (408, 409):
+        return Unavailable(message, status)
+    return BadRequest(message, status)
+
+
+class Ledger(Protocol):
+    def get(self, call_id: str) -> ToolResult | None: ...
+    def put(self, call_id: str, result: ToolResult) -> None: ...
 
 
 # ---- state -----------------------------------------------------------------------------------
@@ -92,6 +161,7 @@ class AgentState:
     tool_results: list[dict[str, Any]] = field(default_factory=list)  # results of the calls that ran
     final_text: str = ""
     error: str | None = None
+    error_kind: str | None = None
     version: int = STATE_VERSION
 
     def to_dict(self) -> dict[str, Any]:
@@ -132,12 +202,13 @@ def resume(state: AgentState) -> None:
         raise ValueError(f"a run with status '{state.status}' cannot continue.")
     state.status = "running"
     state.error = None
+    state.error_kind = None
 
 
 def result_of(state: AgentState) -> RunResult:
     return RunResult(status=state.status, final_text=state.final_text, turns=state.turn,
                      files_written=list(state.written), gate_rounds=state.gate_rounds,
-                     usage=dict(state.usage), error=state.error)
+                     usage=dict(state.usage), error=state.error, error_kind=state.error_kind)
 
 
 # ---- tool input validation -----------------------------------------------------------------
@@ -188,13 +259,14 @@ def next_action(state: AgentState, max_turns: int) -> str:
     return "model_turn"
 
 
-def finish(state: AgentState, status: str, error: str | None) -> list[Event]:
+def finish(state: AgentState, status: str, error: str | None, kind: str | None = None) -> list[Event]:
     """End the run. A run that stopped before its work was complete keeps its phase, so it can continue."""
     state.status = status
     state.error = error
+    state.error_kind = kind
     if status not in RESUMABLE:
         state.phase = "finished"
-    return [("done", {"status": status, "error": error, "turns": state.turn,
+    return [("done", {"status": status, "error": error, "error_kind": kind, "turns": state.turn,
                       "files": len(state.written), "usage": dict(state.usage)})]
 
 
@@ -345,31 +417,24 @@ def model_config(spec: AgentSpec, *, client: Any, model: str, effort: str, max_t
 
 
 def model_turn(state: AgentState, config: ModelConfig, emit: EventHandler) -> Turn:
-    """One model call. The text streams to `emit` as it is written. API errors are raised to the caller."""
-    with config.client.messages.stream(
-        model=config.model,
-        max_tokens=config.max_tokens,
-        system=config.system,
-        tools=config.tools,
-        messages=state.messages,
-        **config.extra,
-    ) as stream:
-        _relay_deltas(stream, emit)  # the page shows the text as it is written
-        response = stream.get_final_message()
+    """One model call. The text streams to `emit` as it is written. An API error is raised as a ModelError."""
+    try:
+        with config.client.messages.stream(
+            model=config.model,
+            max_tokens=config.max_tokens,
+            system=config.system,
+            tools=config.tools,
+            messages=state.messages,
+            **config.extra,
+        ) as stream:
+            _relay_deltas(stream, emit)  # the page shows the text as it is written
+            response = stream.get_final_message()
+    except (anthropic.APIConnectionError, anthropic.APIStatusError) as error:
+        raise classify_api_error(error) from error
     usage = {key: getattr(response.usage, key, 0) or 0 for key in _zero_usage()}
     category = getattr(getattr(response, "stop_details", None), "category", None)
     return Turn(stop_reason=response.stop_reason, content=[_block_to_dict(b) for b in response.content],
                 usage=usage, refusal_category=category)
-
-
-def api_error_text(error: Exception) -> str:
-    if isinstance(error, anthropic.RateLimitError):
-        return "rate limited. Wait and run again."
-    if isinstance(error, anthropic.APIConnectionError):
-        return "could not reach the API."
-    if isinstance(error, anthropic.APIStatusError):
-        return f"API error, HTTP status {error.status_code}: {error.message}"
-    return str(error)
 
 
 def tool_schemas(spec: AgentSpec) -> dict[str, dict[str, Any]]:
@@ -390,6 +455,28 @@ def run_tool(spec: AgentSpec, call: dict[str, Any], schemas: dict[str, dict[str,
         except Exception as error:  # a tool failure goes back to the model
             return ToolResult(str(error), is_error=True)
     return dispatch_tool(name, tool_input)
+
+
+def call_key(state: AgentState, call: dict[str, Any]) -> str:
+    """The ledger key of the next pending call: turn, position in the turn, and the id from the model.
+
+    The turn and the position make the key unique even if a provider uses the same id twice.
+    """
+    return f"{state.turn:04d}-{len(state.tool_results):02d}-{call.get('id')}"
+
+
+def run_tool_once(spec: AgentSpec, state: AgentState, call: dict[str, Any], schemas: dict[str, dict[str, Any]],
+                  ledger: Ledger | None) -> ToolResult:
+    """Run the next pending call. A recorded call that already ran returns its stored result."""
+    if ledger is None or call["name"] not in RECORDED_TOOLS:
+        return run_tool(spec, call, schemas)
+    key = call_key(state, call)
+    stored = ledger.get(key)
+    if stored is not None:
+        return stored
+    outcome = run_tool(spec, call, schemas)
+    ledger.put(key, outcome)
+    return outcome
 
 
 def run_checks(spec: AgentSpec, state: AgentState, root: Path) -> list[str]:
@@ -424,6 +511,7 @@ def run_agent(
     on_event: EventHandler | None = None,
     state: AgentState | None = None,  # a saved state to continue. Then user_message is not used.
     on_state: Callable[[AgentState], None] | None = None,  # called after each step, for example to save the state
+    ledger: Ledger | None = None,  # stores the results of RECORDED_TOOLS by call id
 ) -> RunResult:
     client = client or anthropic.Anthropic()
     emit = on_event or (lambda kind, data: None)
@@ -456,15 +544,15 @@ def run_agent(
                 else:
                     try:
                         turn = model_turn(state, config, emit)
-                    except (anthropic.APIConnectionError, anthropic.APIStatusError) as error:
-                        emit_all(finish(state, "api_error", api_error_text(error)))
+                    except ModelError as error:
+                        emit_all(finish(state, "api_error", error.message, error.kind))
                     else:
                         emit_all(apply_turn(state, turn))
             elif action == "run_tool":
                 call = state.pending_calls[0]
                 emit(*act_event(state, call))  # ACT
                 started = time.monotonic()
-                outcome = run_tool(spec, call, schemas)
+                outcome = run_tool_once(spec, state, call, schemas, ledger)
                 emit_all(apply_tool_result(state, call, outcome, int((time.monotonic() - started) * 1000)))
             elif action == "check":
                 events = apply_checks(state, spec, run_checks(spec, state, root))

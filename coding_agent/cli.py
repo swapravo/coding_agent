@@ -18,6 +18,7 @@ import time
 from pathlib import Path
 
 from . import loop, providers
+from .store import ToolLedger
 from .agents import PROMPT_FILES, ArchitectureError, get_agent
 from .prds import CODER_TASK, PrdError, build_user_message
 from .design_library import DesignLibraryError
@@ -166,12 +167,15 @@ def main(argv: list[str] | None = None) -> int:
                             model=providers.resolve_model(args.provider, args.model), effort=args.effort,
                             max_turns=args.max_turns, max_tokens=args.max_tokens,
                             compat=args.provider != "anthropic", on_event=handler,
-                            state=state, on_state=lambda s: loop.save_state(state_file, s))
+                            state=state, on_state=lambda s: loop.save_state(state_file, s),
+                            ledger=ToolLedger(state_file.parent / (state_file.name + ".tools")))
     print(f"\nFiles written ({len(result.files_written)}):")
     for path in result.files_written:
         print(f"  {path}")
     if result.final_text:
         print("\n--- final message ---\n" + result.final_text)
+    if result.error_kind == "out_of_credits":
+        print("\nThe account has no credits left. Add credits, then continue the run with the command below.")
     if result.status in loop.RESUMABLE:
         print(f"\nThe run stopped before its end. The state is in {state_file}. To continue:\n"
               f"  python -m coding_agent --agent {args.agent} --workspace {args.workspace} --resume --state-file {state_file}")
