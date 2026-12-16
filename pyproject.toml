@@ -8,6 +8,8 @@ dependencies = [
     # Knowledge graph. Pinned to one commit of the GitHub repository.
     "temporalio>=1.38,<2",  # durable runs (docs/TEMPORAL_PLAN.md)
     "watchdog>=4",  # for the live graph watcher (graphify.watch)
+    "opentelemetry-sdk>=1.46,<2",  # traces for Langfuse (docs/OBSERVABILITY_PLAN.md)
+    "opentelemetry-exporter-otlp-proto-http>=1.46,<2",
     "graphifyy @ git+https://github.com/Graphify-Labs/graphify@27692ddcecec0e183315329e8f418a7c1ff62244",
 ]
 

@@ -17,7 +17,7 @@ import sys
 import time
 from pathlib import Path
 
-from . import loop, providers
+from . import loop, providers, telemetry
 from .store import ToolLedger
 from .agents import PROMPT_FILES, ArchitectureError, get_agent
 from .prds import CODER_TASK, PrdError, build_user_message
@@ -163,12 +163,18 @@ def main(argv: list[str] | None = None) -> int:
     except providers.ProviderError as error:
         print(f"error: {error}", file=sys.stderr)
         return 2
-    result = loop.run_agent(spec, message, args.workspace, client=client,
-                            model=providers.resolve_model(args.provider, args.model), effort=args.effort,
-                            max_turns=args.max_turns, max_tokens=args.max_tokens,
-                            compat=args.provider != "anthropic", on_event=handler,
-                            state=state, on_state=lambda s: loop.save_state(state_file, s),
-                            ledger=ToolLedger(state_file.parent / (state_file.name + ".tools")))
+    model = providers.resolve_model(args.provider, args.model)
+    telemetry.setup("coding-agent-cli")  # traces to the local Langfuse, if observability/langfuse/.env exists
+    try:
+        result = loop.run_agent(spec, message, args.workspace, client=client, model=model, effort=args.effort,
+                                max_turns=args.max_turns, max_tokens=args.max_tokens,
+                                compat=args.provider != "anthropic", on_event=handler,
+                                state=state, on_state=lambda s: loop.save_state(state_file, s),
+                                ledger=ToolLedger(state_file.parent / (state_file.name + ".tools")),
+                                trace=telemetry.Scope(run_id=f"cli-{stamp}", agent=args.agent, model=model,
+                                                      provider=args.provider, engine="cli"))
+    finally:
+        telemetry.shutdown()
     print(f"\nFiles written ({len(result.files_written)}):")
     for path in result.files_written:
         print(f"  {path}")

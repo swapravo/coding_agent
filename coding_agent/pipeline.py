@@ -9,13 +9,14 @@ The coder works in <run>/app. Every event of every agent goes to `emit(event)` w
 
 from __future__ import annotations
 
+import contextvars
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any, Callable
 
-from . import loop
+from . import loop, telemetry
 from .agents import get_agent
 from .prds import CODER_TASK, build_user_message
 from .store import RunStore
@@ -78,6 +79,7 @@ def run_pipeline(
     cancel: threading.Event,
     max_turns: int = 25,
     max_tokens: int = 16000,
+    provider: str = "",
 ) -> str:
     """Run the flow. Return 'done', 'failed' or 'stopped'."""
     run_dir.mkdir(parents=True, exist_ok=True)
@@ -102,9 +104,11 @@ def run_pipeline(
                 task = TASKS[agent].format(request=request.strip()) + NO_QUESTIONS
                 message = build_user_message(task, [prds] if any(prds.rglob("*.md")) else [])
                 workspace = run_dir / "work" / agent
+            scope = telemetry.Scope(run_id=run_dir.name, agent=agent, model=model, provider=provider, engine="local")
             result = loop.run_agent(spec, message, workspace, client=client, model=model, compat=compat,
                                     max_turns=max_turns, max_tokens=max_tokens, cancel=cancel, on_event=agent_emit,
-                                    on_state=lambda state: store.put_state(agent, state), ledger=store.ledger(agent))
+                                    on_state=lambda state: store.put_state(agent, state), ledger=store.ledger(agent),
+                                    trace=scope)
         except Exception as error:  # a broken agent must not break the whole run
             agent_emit("done", {"status": "failed", "error": f"{type(error).__name__}: {error}"[:300], "turns": 0, "files": 0, "usage": {}})
             return "failed"
@@ -115,14 +119,20 @@ def run_pipeline(
         return "done" if result.status == "done" else ("stopped" if result.status == "stopped" else "failed")
 
     stages = [list(s) for s in STAGES] + ([["coder"]] if include_coder else [])
-    for stage in stages:
-        if len(stage) == 1:
-            outcomes = [run_one(stage[0])]
-        else:
-            with ThreadPoolExecutor(max_workers=len(stage)) as pool:
-                outcomes = list(pool.map(run_one, stage))
-        if "stopped" in outcomes:
-            return "stopped"
-        if "failed" in outcomes:
-            return "failed"
-    return "done"
+    attributes = {**telemetry.trace_attributes(run_dir.name, "local", model), "langfuse.observation.type": "span"}
+    with telemetry.span("run", attributes) as traced:
+        status = "done"
+        for stage in stages:
+            if len(stage) == 1:
+                outcomes = [run_one(stage[0])]
+            else:
+                # each thread gets a copy of this context, so its spans go under the run span
+                contexts = [contextvars.copy_context() for _ in stage]
+                with ThreadPoolExecutor(max_workers=len(stage)) as pool:
+                    outcomes = list(pool.map(lambda pair: pair[0].run(run_one, pair[1]), zip(contexts, stage)))
+            if "stopped" in outcomes or "failed" in outcomes:
+                status = "stopped" if "stopped" in outcomes else "failed"
+                break
+        traced.set_attributes({"langfuse.observation.metadata.status": status,
+                               "langfuse.observation.level": "DEFAULT" if status == "done" else "WARNING"})
+    return status

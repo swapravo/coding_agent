@@ -34,6 +34,7 @@ from typing import Any, Callable, Protocol
 
 import anthropic
 
+from . import telemetry
 from .agents import AgentSpec
 from .tools import ToolResult
 from .tools import graph
@@ -417,7 +418,11 @@ def model_config(spec: AgentSpec, *, client: Any, model: str, effort: str, max_t
 
 
 def model_turn(state: AgentState, config: ModelConfig, emit: EventHandler) -> Turn:
-    """One model call. The text streams to `emit` as it is written. An API error is raised as a ModelError."""
+    """One model call. The text streams to `emit` as it is written. An API error is raised as a ModelError.
+
+    The call is traced as a Langfuse generation: time to the first token, tokens, cost (telemetry.py).
+    """
+    traced = telemetry.ModelCall(config.model, state.turn + 1, config.max_tokens)
     try:
         with config.client.messages.stream(
             model=config.model,
@@ -427,14 +432,31 @@ def model_turn(state: AgentState, config: ModelConfig, emit: EventHandler) -> Tu
             messages=state.messages,
             **config.extra,
         ) as stream:
-            _relay_deltas(stream, emit)  # the page shows the text as it is written
+            _relay_deltas(stream, emit, traced.first_token)  # the page shows the text as it is written
             response = stream.get_final_message()
     except (anthropic.APIConnectionError, anthropic.APIStatusError) as error:
-        raise classify_api_error(error) from error
+        typed = classify_api_error(error)
+        traced.failed(typed.kind, typed.message, typed.status_code)
+        raise typed from error
+    except BaseException as error:
+        traced.failed("internal", f"{type(error).__name__}: {error}", None)
+        raise
     usage = {key: getattr(response.usage, key, 0) or 0 for key in _zero_usage()}
     category = getattr(getattr(response, "stop_details", None), "category", None)
-    return Turn(stop_reason=response.stop_reason, content=[_block_to_dict(b) for b in response.content],
-                usage=usage, refusal_category=category)
+    content = [_block_to_dict(b) for b in response.content]
+    traced.done(usage, response.stop_reason, _provider_cost(response.usage), _text_of(content))
+    return Turn(stop_reason=response.stop_reason, content=content, usage=usage, refusal_category=category)
+
+
+def _provider_cost(usage: Any) -> float | None:
+    """The cost in USD, when the provider sends it (OpenRouter puts `cost` in the usage)."""
+    cost = getattr(usage, "cost", None)
+    if cost is None:
+        cost = (getattr(usage, "model_extra", None) or {}).get("cost")
+    try:
+        return float(cost) if cost is not None else None
+    except (TypeError, ValueError):
+        return None
 
 
 def tool_schemas(spec: AgentSpec) -> dict[str, dict[str, Any]]:
@@ -468,14 +490,20 @@ def call_key(state: AgentState, call: dict[str, Any]) -> str:
 def run_tool_once(spec: AgentSpec, state: AgentState, call: dict[str, Any], schemas: dict[str, dict[str, Any]],
                   ledger: Ledger | None) -> ToolResult:
     """Run the next pending call. A recorded call that already ran returns its stored result."""
-    if ledger is None or call["name"] not in RECORDED_TOOLS:
-        return run_tool(spec, call, schemas)
-    key = call_key(state, call)
-    stored = ledger.get(key)
-    if stored is not None:
-        return stored
-    outcome = run_tool(spec, call, schemas)
-    ledger.put(key, outcome)
+    repeated = telemetry.same_calls_before(state.messages, call["name"], call["input"]) if telemetry.enabled() else 0
+    with telemetry.tool_call(call["name"], call["input"], repeated) as traced:
+        replayed = False
+        if ledger is None or call["name"] not in RECORDED_TOOLS:
+            outcome = run_tool(spec, call, schemas)
+        else:
+            key = call_key(state, call)
+            stored = ledger.get(key)
+            if stored is not None:
+                outcome, replayed = stored, True
+            else:
+                outcome = run_tool(spec, call, schemas)
+                ledger.put(key, outcome)
+        traced.update(result=outcome.content, is_error=outcome.is_error, replayed=replayed)
     return outcome
 
 
@@ -512,6 +540,7 @@ def run_agent(
     state: AgentState | None = None,  # a saved state to continue. Then user_message is not used.
     on_state: Callable[[AgentState], None] | None = None,  # called after each step, for example to save the state
     ledger: Ledger | None = None,  # stores the results of RECORDED_TOOLS by call id
+    trace: telemetry.Scope | None = None,  # run, agent and provider for the spans; None: a run of its own
 ) -> RunResult:
     client = client or anthropic.Anthropic()
     emit = on_event or (lambda kind, data: None)
@@ -526,11 +555,19 @@ def run_agent(
     schemas = tool_schemas(spec)
     save = on_state or (lambda s: None)
 
+    stop_reasons: dict[str, int] = {}
+
     def emit_all(events: list[Event]) -> None:
         for kind, data in events:
+            if kind == "turn":
+                reason = str(data.get("stop_reason"))
+                stop_reasons[reason] = stop_reasons.get(reason, 0) + 1
             emit(kind, data)
 
-    with use_workspace(workspace) as root, graph.watching(root):
+    scope = trace or telemetry.Scope(run_id=f"cli-{int(time.time())}-{spec.name}", agent=spec.name, model=model,
+                                     engine="cli")
+    with telemetry.agent_scope(scope), telemetry.span(f"agent {spec.name}", {"langfuse.observation.type": "agent"}) as traced, \
+            use_workspace(workspace) as root, graph.watching(root):
         emit("start", {"agent": spec.name, "model": model, "workspace": str(root), "resumed": resumed, "turn": state.turn})
         while True:
             action = next_action(state, max_turns)
@@ -559,6 +596,8 @@ def run_agent(
                 write_report(spec, state, root)
                 emit_all(events)
             save(state)
+        traced.set_attributes(telemetry.agent_attributes(state.status, state.error, state.error_kind, state.turn,
+                                                         stop_reasons, state.usage))
     return result_of(state)
 
 
@@ -588,8 +627,14 @@ def _text_of(content: list[dict[str, Any]]) -> str:
     return "".join(str(b.get("text", "")) for b in content if b.get("type") == "text").strip()
 
 
-def _relay_deltas(stream: Any, emit: EventHandler) -> None:
-    """Send the text and the thinking of the model as they stream, in pieces of at most about 0.25 seconds."""
+FIRST_TOKEN_EVENTS = {"text", "thinking", "input_json", "content_block_delta"}
+
+
+def _relay_deltas(stream: Any, emit: EventHandler, first_token: Callable[[], None] | None = None) -> None:
+    """Send the text and the thinking of the model as they stream, in pieces of at most about 0.25 seconds.
+
+    `first_token` is called at the first streamed piece of any kind (text, thinking, tool input).
+    """
     if not hasattr(stream, "__iter__"):
         return
     pending: dict[str, list[str]] = {"text": [], "thinking": []}
@@ -603,6 +648,9 @@ def _relay_deltas(stream: Any, emit: EventHandler) -> None:
 
     for event in stream:
         kind = getattr(event, "type", None)
+        if first_token is not None and kind in FIRST_TOKEN_EVENTS:
+            first_token()
+            first_token = None
         if kind == "text":
             pending["text"].append(event.text)
         elif kind == "thinking":

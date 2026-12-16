@@ -39,7 +39,7 @@ from temporalio import activity
 from temporalio.common import RetryPolicy
 from temporalio.exceptions import ApplicationError
 
-from coding_agent import loop
+from coding_agent import loop, telemetry
 from coding_agent.agents import AgentSpec, ArchitectureError, get_agent
 from coding_agent.design_library import DesignLibraryError
 from coding_agent.durable.events import EventLog
@@ -197,6 +197,28 @@ def heartbeating(every: float = HEARTBEAT_EVERY) -> Iterator[None]:
         thread.join(timeout=every)
 
 
+def _trace_scope(ref: AgentRef, provider: str = "", model: str = "") -> Any:
+    """The spans of this step go under the span of the agent attempt (fixed ids from the workflow ids)."""
+    info = activity.info()
+    agent_key = info.workflow_id  # <run workflow id>--<agent>--<attempt>, or a lone AgentWorkflow's id
+    run_key = agent_key.split("--", 1)[0]
+    scope = telemetry.Scope(run_id=Path(ref.run_dir).name, agent=ref.agent, model=model, provider=provider,
+                            attempt=info.attempt)
+    return telemetry.agent_scope(scope, run_key=run_key, agent_key=agent_key)
+
+
+def _trace_event(inp: EventInput) -> None:
+    """Spans that the event log ends: an agent attempt (stage done/failed/stopped) and the run."""
+    run_key = activity.info().workflow_id
+    status = str(inp.data.get("status", ""))
+    if inp.kind == "stage" and status == "running":
+        telemetry.run_span(inp.run_dir, run_key, "running", final=False)  # so the trace exists while it runs
+    elif inp.kind == "stage" and status in ("done", "failed", "stopped"):
+        telemetry.agent_attempt_span(inp.run_dir, run_key, inp.agent, status, inp.data.get("error"))
+    elif inp.kind == "run_done":
+        telemetry.run_span(inp.run_dir, run_key, status or "done")
+
+
 def _fail(kind: str, message: str) -> ApplicationError:
     return ApplicationError(message, type=kind, non_retryable=kind in NON_RETRYABLE)
 
@@ -281,7 +303,7 @@ class AgentActivities:
         config = loop.model_config(spec, client=self._client(options.provider), model=options.model,
                                    effort=options.effort, max_tokens=options.max_tokens, compat=options.compat)
         try:
-            with heartbeating():
+            with heartbeating(), _trace_scope(ref, options.provider, options.model):
                 turn = loop.model_turn(state, config, emit)
         except loop.ModelError as error:
             emit("api_error", {"error": error.message, "error_kind": error.kind, "attempt": activity.info().attempt})
@@ -300,7 +322,7 @@ class AgentActivities:
         kind, data = loop.act_event(state, call)
         emit(kind, data)  # ACT
         started = time.monotonic()
-        with use_workspace(ref.workspace), heartbeating():
+        with use_workspace(ref.workspace), heartbeating(), _trace_scope(ref):
             outcome = loop.run_tool_once(spec, state, call, loop.tool_schemas(spec), store.ledger(ref.agent))
         ms = int((time.monotonic() - started) * 1000)
         for kind, data in loop.apply_tool_result(state, call, outcome, ms):  # OBSERVE
@@ -353,6 +375,7 @@ class AgentActivities:
     @activity.defn(name="emit_event")
     def emit_event(self, inp: EventInput) -> None:
         EventLog(inp.run_dir).append(inp.agent, inp.kind, inp.data)
+        telemetry.quietly(_trace_event, inp)
 
 
     @activity.defn(name="reopen_agent")

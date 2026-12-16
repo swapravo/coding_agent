@@ -18,7 +18,7 @@ from typing import Any
 
 import anthropic
 
-from . import providers
+from . import providers, telemetry
 from .durable import DEFAULT_ADDRESS
 from .durable.activities import AgentActivities, make_worker
 from .durable.workflows import TASK_QUEUE, AgentWorkflow, RunWorkflow
@@ -56,17 +56,24 @@ def main(argv: list[str] | None = None) -> int:
                         help="The providers that this worker can call.")
     parser.add_argument("--env-file", default=None, help="Read the provider key from this file if it is not in the environment.")
     parser.add_argument("--max-concurrent", type=int, default=8, help="Activities that run at the same time.")
+    parser.add_argument("--langfuse-env", default=None,
+                        help="Langfuse host and keys (default: observability/langfuse/.env, if it exists).")
+    parser.add_argument("--no-telemetry", action="store_true", help="Do not send traces to Langfuse.")
     args = parser.parse_args(argv)
     try:
         clients = model_clients(args.provider, args.env_file)
     except providers.ProviderError as error:
         print(f"error: {error}")
         return 2
+    tracing = not args.no_telemetry and telemetry.setup("coding-agent-worker", args.langfuse_env)
+    print(f"Traces: {'Langfuse at ' + telemetry.load_config(args.langfuse_env).host if tracing else 'off'}.", flush=True)
     try:
         asyncio.run(serve(args.address, args.task_queue, clients, args.max_concurrent))
     except RuntimeError as error:  # no server at the address
         print(f"error: {error}\nStart the server first: temporal server start-dev --ip 127.0.0.1 --db-filename .temporal/dev.db")
         return 2
+    finally:
+        telemetry.shutdown()  # send the spans in the buffer
     return 0
 
 

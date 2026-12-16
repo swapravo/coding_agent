@@ -411,3 +411,23 @@ Mid-turn messages:
 
 **Produced:**
 - `docs/OBSERVABILITY_PLAN.md`: the trace shape (run → agent → model turn, tool, checks) and a list of 10 metrics, each with where the data comes from today and why it matters. Plan only; nothing is instrumented.
+
+## 33. Build the metrics with OpenTelemetry and a local Langfuse
+
+**Prompt:**
+
+> locally, build it out except 7, 10
+
+Mid-turn:
+
+> can we finish it quick? we definitely need to see the metrics but we dont need very long runs of tasks, perhaps?
+
+> also tell me the port to the console for langfuse so that i can check it on the browser itself.
+
+**Produced:**
+- `observability/langfuse/`: a Docker Compose file for a local Langfuse (web on 127.0.0.1:3000 only, usage telemetry off) and `setup.sh`, which writes random secrets, API keys and the sign-in to a git-ignored `.env`.
+- `coding_agent/telemetry.py`: OpenTelemetry spans for Langfuse: run, agent attempt, model call (a Langfuse generation), tool call, and the waiting and paused intervals. Fixed span ids from the workflow ids for the durable engine.
+- Spans in `loop.py` (model calls, tool calls, the agent in the local engine and CLI), `pipeline.py` (the run in the local engine), and `durable/activities.py` (steps go under the agent attempt; agent and run spans are written from the event log). The worker, CLI and local web engine turn tracing on when the Langfuse `.env` exists.
+- `coding_agent/metrics.py`: `python -m coding_agent.metrics <run id>` reads the run back from Langfuse and prints metrics 1–6, 8 and 9.
+- `tests/test_telemetry.py`: 9 tests, including a full durable run that must form one connected trace. Suite: 164 passed, 1 skipped.
+- A live run on OpenRouter (glm-5.3), stopped after stage 2 started, at the user's request to keep it short. Its metrics were read back from Langfuse.

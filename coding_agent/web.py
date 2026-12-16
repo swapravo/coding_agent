@@ -32,7 +32,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
-from . import pipeline, providers
+from . import pipeline, providers, telemetry
 
 STATIC = Path(__file__).parent / "web_static" / "index.html"
 MAX_BODY_BYTES = 20_000
@@ -132,7 +132,7 @@ class App(BaseApp):
             status = pipeline.run_pipeline(
                 run.request, self.base_dir / run.id, client=self.client,
                 model=providers.resolve_model(self.provider, run.model), compat=self.provider != "anthropic",
-                include_coder=include_coder, emit=run.emit, cancel=run.cancel,
+                include_coder=include_coder, emit=run.emit, cancel=run.cancel, provider=self.provider,
             )
             run.finish(status)
         except Exception as error:
@@ -436,6 +436,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.engine == "local":
             app: BaseApp = App(args.provider, args.env_file, base, models)
+            telemetry.setup("coding-agent-web")  # the local engine runs the agents in this process
         else:
             from .durable.workflows import TASK_QUEUE
 
