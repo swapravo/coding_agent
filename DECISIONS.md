@@ -232,3 +232,9 @@ Every decision made in this project, in order, with the reason. Updated and comm
 - **D160. `AgentWorkflow.resume` now does nothing when the agent is not paused**, so a run-wide `resume` cannot skip a later pause. The saved history still replays.
 - **D161. An empty request, or one longer than `MAX_REQUEST_CHARS`, fails the run at once with a non-retryable `bad_input` error.**
 - **D162. The query `progress` of `RunWorkflow` gives the run status and, per agent, the status, attempts, child id, last summary, artifact key and error.** The page will use it in phase 6.
+
+## Prompts 23–24 — Security scan with the "sec vuln chk mcp" connector
+
+- **D163. The scan used the connected "sec vuln chk mcp" connector, not a confirmed mgraph.dev server.** Nothing in the connector's details names mgraph.dev. Source: session connector status and an MCP registry search.
+- **D164. The review was done by Claude with the scanner's `get_review_plan` instructions, and the findings went through `submit_findings`.** The client does not support MCP sampling, so `scan_python_source` failed. Only the two files with findings were sent to `submit_findings`.
+- **D165. The findings are recorded but not fixed in this prompt.** The user asked only for a scan.

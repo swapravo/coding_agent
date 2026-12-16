@@ -287,3 +287,22 @@ Every prompt given in this project, recorded verbatim, in order, with what it pr
 **Produced:**
 - `RunWorkflow` in `coding_agent/durable/workflows.py`; activities `reopen_agent` and `collect_prd`
 - `tests/test_run_workflow.py`
+
+## 23. Connect to a security scanner MCP
+
+**Prompt:**
+
+> can you connect to mgraph.dev's security vulnerability scanner MCP?
+
+**Produced:**
+- No code. The session already had a connected connector named "sec vuln chk mcp" (Python vulnerability review). Nothing ties it to mgraph.dev, and the connector directory has no mgraph listing.
+
+## 24. Run the security scan
+
+**Prompt:**
+
+> Run the scan
+
+**Produced:**
+- A security review of `coding_agent/` with the "sec vuln chk mcp" connector. Sampling is not available in this client, so the review followed the scanner's `get_review_plan` instructions, and the findings went through `submit_findings`.
+- Findings: (1) `tools/paths.py` `is_blocked` compares `.git` and `.env` case-sensitively, so `.GIT/...` and `.ENV` pass on a case-insensitive disk (default macOS); checked with a test. (2) `tools/ast_tools.py` `run_tests` runs model-written code with no sandbox, and its secret filter only looks at variable names. No code changed.
