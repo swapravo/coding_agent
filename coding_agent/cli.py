@@ -4,6 +4,10 @@ Examples
   python -m coding_agent --agent coder --prds prds/ --workspace build/
   python -m coding_agent --agent orchestrator --prds prds/ --workspace prds/ --task "Reconcile these PRDs."
   python -m coding_agent --agent frontend --workspace prds/ --task "Write the Frontend PRD." --prds prds/product.md
+
+Each run saves its state after every step (--state-file, or a file next to the log).
+A run that stopped (no credits, rate limit, network, Ctrl-C, a crash) continues with
+  python -m coding_agent --agent coder --workspace build/ --resume --state-file <file>
 """
 
 from __future__ import annotations
@@ -21,7 +25,8 @@ from .design_library import DesignLibraryError
 
 def _print_event(kind: str, data: dict) -> None:
     if kind == "start":
-        print(f"[{data['agent']}] model {data['model']}, workspace {data['workspace']}")
+        again = f", resumed after turn {data['turn']}" if data.get("resumed") else ""
+        print(f"[{data['agent']}] model {data['model']}, workspace {data['workspace']}{again}")
     elif kind == "turn":
         u = data["usage"]
         print(f"  turn {data['turn']}: {data['stop_reason']}  (tokens in {u['input_tokens']}, out {u['output_tokens']}, cached {u['cache_read_input_tokens']})")
@@ -102,6 +107,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--run-tests", action="store_true",
                         help="Give the coder agent the run_tests tool. It runs the generated tests on this computer.")
     parser.add_argument("--log-dir", default=".coding_agent_runs", help="Directory for the JSON-lines log of each run.")
+    parser.add_argument("--state-file", default=None,
+                        help="File where the run saves its state after each step. Default: a file next to the log.")
+    parser.add_argument("--resume", action="store_true",
+                        help="Continue the run that is saved in --state-file. --task and --prds are then not used.")
     args = parser.parse_args(argv)
 
     if args.watch_graph:
@@ -111,20 +120,38 @@ def main(argv: list[str] | None = None) -> int:
     if not args.agent:
         parser.error("--agent is required unless you use --build-graph or --watch-graph.")
 
-    task = args.task or (CODER_TASK if args.agent == "coder" else None)
-    if not task:
-        parser.error("--task is required for this agent.")
-    if args.agent == "coder" and not args.prds:
-        parser.error("the coder agent needs --prds.")
+    state = None
+    if args.resume:
+        if not args.state_file:
+            parser.error("--resume needs --state-file.")
+        try:
+            state = loop.load_state(args.state_file)
+        except (OSError, ValueError) as error:
+            print(f"error: cannot read the state file: {error}", file=sys.stderr)
+            return 2
+        if state.agent != args.agent:
+            print(f"error: the state file is for agent '{state.agent}', not '{args.agent}'.", file=sys.stderr)
+            return 2
+        if not loop.can_resume(state):
+            print(f"error: the saved run ended with status '{state.status}'. It cannot continue.", file=sys.stderr)
+            return 2
+    else:
+        task = args.task or (CODER_TASK if args.agent == "coder" else None)
+        if not task:
+            parser.error("--task is required for this agent.")
+        if args.agent == "coder" and not args.prds:
+            parser.error("the coder agent needs --prds.")
 
     try:
         spec = get_agent(args.agent, run_tests=args.run_tests)
-        message = build_user_message(task, args.prds)
+        message = "" if state else build_user_message(task, args.prds)
     except (PrdError, DesignLibraryError, ArchitectureError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 2
 
-    log = loop.jsonl_logger(Path(args.log_dir) / f"{args.agent}-{time.strftime('%Y%m%d-%H%M%S')}.jsonl")
+    stamp = f"{args.agent}-{time.strftime('%Y%m%d-%H%M%S')}"
+    log = loop.jsonl_logger(Path(args.log_dir) / f"{stamp}.jsonl")
+    state_file = Path(args.state_file or Path(args.log_dir) / f"{stamp}.state.json")
 
     def handler(kind: str, data: dict) -> None:
         _print_event(kind, data)
@@ -138,12 +165,16 @@ def main(argv: list[str] | None = None) -> int:
     result = loop.run_agent(spec, message, args.workspace, client=client,
                             model=providers.resolve_model(args.provider, args.model), effort=args.effort,
                             max_turns=args.max_turns, max_tokens=args.max_tokens,
-                            compat=args.provider != "anthropic", on_event=handler)
+                            compat=args.provider != "anthropic", on_event=handler,
+                            state=state, on_state=lambda s: loop.save_state(state_file, s))
     print(f"\nFiles written ({len(result.files_written)}):")
     for path in result.files_written:
         print(f"  {path}")
     if result.final_text:
         print("\n--- final message ---\n" + result.final_text)
+    if result.status in loop.RESUMABLE:
+        print(f"\nThe run stopped before its end. The state is in {state_file}. To continue:\n"
+              f"  python -m coding_agent --agent {args.agent} --workspace {args.workspace} --resume --state-file {state_file}")
     return 0 if result.status == "done" else 1
 
 

@@ -1,6 +1,6 @@
 # Plan: durable agents with Temporal
 
-Status: plan only. Nothing is implemented. This file answers "how does each agent need to be built so that a crash, such as running out of credits, resumes at the stage where it stopped".
+Status: the recommended choices of section 11 are approved (decisions 5 and 7 are still open). Phase 1 is done: `loop.py` is made of steps with a serialisable state, and the CLI can resume a run (`--resume --state-file`). Temporal itself is not installed yet (phase 0). This file answers "how does each agent need to be built so that a crash, such as running out of credits, resumes at the stage where it stopped".
 
 ## 1. The problem, from the live runs
 

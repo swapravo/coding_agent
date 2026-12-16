@@ -234,3 +234,14 @@ Every prompt given in this project, recorded verbatim, in order, with what it pr
 
 **Produced:**
 - `docs/TEMPORAL_PLAN.md` (plan only; no code changed)
+
+## 18. Proceed with the Temporal plan (phase 1)
+
+**Prompt:**
+
+> proceed
+
+**Produced:**
+- `coding_agent/loop.py`: the loop is split into steps with one serialisable `AgentState` (phase 1 of `docs/TEMPORAL_PLAN.md`); `run_agent` can continue from a saved state
+- `coding_agent/cli.py`: `--state-file` and `--resume`
+- `tests/test_state.py`
