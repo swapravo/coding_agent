@@ -377,3 +377,12 @@ Mid-turn messages:
 - `examples/prompt_injection_demo/side_by_side.sh`: a tmux window with the naive agent on the left and the defended agent on the right, run at the same time.
 - Run in the Terminal panel, 3 runs each: naive hijacked in 3 of 3, defended in 0 of 3.
 - Fixes in the shared fixtures after the live run: invented tool arguments (such as `limit`) are dropped, and a final answer with unescaped quotes is still read.
+
+## 30. Graphify and Obsidian access
+
+**Prompt:**
+
+> i have graphify and obsidian installed on this computer, right and you can access them right?
+
+**Produced:**
+- A check only, no code change. graphify 0.9.130 is installed (`~/.local/bin/graphify`, plus `graphify` and `graphify-mcp` in `.venv`), and this repo's live graph watcher is running. Obsidian 1.12.7 is installed and open, with two vaults. Its command line ships in the app but is turned off in Obsidian's settings.
