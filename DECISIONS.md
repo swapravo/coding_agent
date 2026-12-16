@@ -168,3 +168,10 @@ Every decision made in this project, in order, with the reason. Updated and comm
 - **D114. A second bug in the same area:** after D113 the PRD was in a subfolder, and the pipeline looked for `.md` files only at the top of `prds/`. The 3 agents of the parallel stage got no Product PRD, and said so. The lookup now searches all subfolders, and a test with a fake agent checks that the PRD reaches the backend and the orchestrator. *Found by watching the live page.*
 - **D115. The pipeline adds a "no questions" instruction to each PRD agent's task.** *Why: no person can answer inside a run. The agents then use their defaults and write them as assumptions.*
 - **D116. The last live run stopped at the parallel stage: OpenRouter returned HTTP 402 (not enough credits) for the Frontend and Data modelling agents.** The Product architect and Backend agents finished, and the Backend agent got the Product PRD, so the D114 fix works. The Orchestrator and Coder stages have not run live. The page showed the 402 error on the agent that hit it. *Blocker: the OpenRouter account needs credits. It is not a code problem.*
+
+## Prompt 17 — Plan for Temporal
+
+- **D117. Temporal is planned, not built.** The plan is `docs/TEMPORAL_PLAN.md`. *Source: user.*
+- **D118. Proposed design (not yet approved):** one `RunWorkflow`, one child `AgentWorkflow` per agent, one activity per model turn and per tool call, state saved after each step, large data (messages, files, PRDs) in a store and not in the Temporal history, `OutOfCredits` as a pause that waits for a `resume` signal, and a failed parallel agent that waits for the user's choice. 7 open decisions are listed in section 11 of the plan.
+- **D119. Temporal is for the agent system only.** The apps that the system builds still use Celery with Redis (`architecture.md`).
+- **D120. The first step is a refactor with no Temporal:** split `loop.py` into pure steps with a serialisable state. It also gives a cheap resume for the CLI.

@@ -225,3 +225,12 @@ Every prompt given in this project, recorded verbatim, in order, with what it pr
 **Produced:**
 - `architecture.md` (the pasted conventions, plus a section "Background tasks: Celery with Redis")
 - `agents.py`: the text is added to the coder, backend, frontend, data modelling, orchestrator, QA and refactoring agents; `tests/test_architecture.py`
+
+## 17. Plan for Temporal (no implementation)
+
+**Prompt:**
+
+> agent's case. Oh, sorry, let me. Just, so we ran this and it worked, but one of the problems we faced was the agents crashed when we ran out of balance. What we want to do is use temporal so as to save the state of every agent before crashes so that we can recover from whatever stage we are crashing. But please do not proceed with implementing temporal just yet because this is a multi-agent system. I need you to build a plan and tell me how these different agents need to be implemented first.
+
+**Produced:**
+- `docs/TEMPORAL_PLAN.md` (plan only; no code changed)
