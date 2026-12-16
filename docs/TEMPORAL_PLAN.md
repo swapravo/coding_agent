@@ -5,7 +5,8 @@ Status: the recommended choices of section 11 are approved (decisions 5 and 7 ar
 - Phase 1 is done: `loop.py` is made of steps with a serialisable `AgentState`; the CLI resumes a run (`--resume --state-file`).
 - Phase 2 is done: `store.py` (states, tool ledger, artifacts, in a directory), typed model errors (`OutOfCredits`, `RateLimited`, `Unavailable`, `AuthFailed`, `BadRequest`), and the tool ledger by call id. The pipeline saves every agent state, but it cannot resume yet (phase 5).
 - Phase 3 is done: `coding_agent/durable/activities.py` has the activities `start_agent`, `model_turn`, `run_tool`, `run_checks`, `finish_agent`, `save_artifact`, `emit_event`, with timeouts, heartbeats and retry policies (`ACTIVITY_OPTIONS`), and the event log `durable/events.py` (`<run>/events/<agent>.jsonl`). Each activity is tested alone in Temporal's `ActivityEnvironment`, and a small test workflow runs them on a local dev server (a 429 is retried, a 402 is not).
-- Next: phase 4 (`AgentWorkflow`).
+- Phase 4 is done: `coding_agent/durable/workflows.py` has `AgentWorkflow` (the loop over the activities, the turn limit, the signals `resume` and `stop`, the query `progress`, the pause on `out_of_credits`, continue-as-new after `continue_after_turns` model turns). `tests/test_workflows.py` runs it on a local dev server with fake models, including a 402 then `resume`, a worker killed in the middle of a run, and a replay of a saved history (`tests/data/agent_workflow_history.json`).
+- Next: phase 5 (`RunWorkflow`).
 
 Start the dev server with: `temporal server start-dev --ip 127.0.0.1 --db-filename .temporal/dev.db` (UI at http://localhost:8233).
 

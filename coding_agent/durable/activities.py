@@ -116,8 +116,9 @@ class ModelTurnInput:
 @dataclass
 class FinishInput:
     ref: AgentRef
-    status: str  # max_turns | stopped
+    status: str  # max_turns | stopped | api_error
     error: str
+    error_kind: str | None = None  # for api_error
 
 
 @dataclass
@@ -313,7 +314,7 @@ class AgentActivities:
 
     @activity.defn(name="finish_agent")
     def finish_agent(self, inp: FinishInput) -> AgentSummary:
-        if inp.status not in ("max_turns", "stopped"):
+        if inp.status not in loop.RESUMABLE:
             raise _fail("wrong_step", f"finish_agent cannot set status '{inp.status}'.")
         store = RunStore(inp.ref.run_dir)
         try:
@@ -321,7 +322,7 @@ class AgentActivities:
         except (OSError, ValueError, StoreError) as error:
             raise _fail("store_error", f"cannot load state '{inp.ref.state_key}': {error}") from error
         emit = self._events(inp.ref.run_dir, inp.ref.agent, "finish_agent")
-        for kind, data in loop.finish(state, inp.status, inp.error):
+        for kind, data in loop.finish(state, inp.status, inp.error, inp.error_kind):
             emit(kind, data)
         spec = self._spec(inp.ref.agent, inp.ref.run_tests)
         return summarize(store.put_state(inp.ref.agent, state), state, spec_hash(spec))

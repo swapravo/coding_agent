@@ -209,3 +209,14 @@ Every decision made in this project, in order, with the reason. Updated and comm
 - **D143. API keys never go into activity inputs.** The worker gets its model clients by provider name (`AgentActivities(clients)`); the input names only the provider.
 - **D144. Activities write events (deltas, plan, act, observe, retries, api errors) straight to a JSON-lines log per agent (`<run>/events/<agent>.jsonl`).** On attempt 2 or more, a `retry` event comes first, so the page can show that a turn started again.
 - **D145. The live graph watcher is not started in activities.** The graph tools build the graph when it is missing or stale (existing fallback).
+
+## Prompt 21 — Phase 4: AgentWorkflow
+
+- **D146. `AgentWorkflow` keeps only the `AgentSummary` and picks the next activity from its phase** (model → `model_turn`, tools → `run_tool`, check → `run_checks`). It runs in the normal Temporal sandbox; the activities module is passed through.
+- **D147. Out of credits pauses the agent.** The workflow writes a `paused` event, waits for the signal `resume` (or `stop`), writes `resumed`, and sends the same model turn again. No state is saved during the pause, and it costs nothing. Only `out_of_credits` pauses (`PAUSE_KINDS`).
+- **D148. Other model errors that a retry cannot fix, and retryable errors whose retries ran out (2 h), end the agent with `api_error` and the error kind.** The state stays resumable (`finish_agent` now accepts `api_error`), so the CLI or a new workflow can continue it. The parent decides what to do (phase 5).
+- **D149. `stop` takes effect before the next step; a step that runs finishes first.** Cancelling a model call in the middle needs a heartbeat that reaches the server, and Temporal sends heartbeats at most every ~48 s with a 60 s heartbeat timeout, so a cancel would not be faster in most cases. The page's Stop button (phase 6) can add a real cancel if this is too slow.
+- **D150. Continue-as-new after `continue_after_turns` model turns (default 150) or when Temporal suggests it.** The new run gets the latest summary and does not run `start_agent` again.
+- **D151. The turn limit is checked in the workflow, before each model turn,** and ends the agent with `max_turns` (resumable).
+- **D152. A saved history of a pause-and-resume run is in `tests/data/agent_workflow_history.json`, and a test replays it on every test run.** A change to the workflow code that breaks determinism fails this test. After an intended change, write it again with `WRITE_HISTORY_FIXTURE=1 pytest tests/test_workflows.py -k credits`. Local paths, host names and stack traces are removed from the file before it is saved.
+- **D153. The killed-worker test stops worker A while it retries a failing model turn, then starts worker B with an empty cache.** Worker B replays the history and makes only the missing model turn; the file that worker A wrote is not written again.

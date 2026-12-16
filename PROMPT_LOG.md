@@ -267,3 +267,13 @@ Every prompt given in this project, recorded verbatim, in order, with what it pr
 **Produced:**
 - `coding_agent/durable/activities.py` (the activities, their options and retry policies, `make_worker`), `coding_agent/durable/events.py` (event log)
 - `tests/test_activities.py`; a server test in `tests/test_durable.py`
+
+## 21. Phase 4 of the Temporal plan
+
+**Prompt:**
+
+> Start phase 4
+
+**Produced:**
+- `coding_agent/durable/workflows.py` (`AgentWorkflow`)
+- `tests/test_workflows.py`, `tests/data/agent_workflow_history.json` (a saved history for the replay test)
