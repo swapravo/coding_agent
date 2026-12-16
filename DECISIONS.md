@@ -238,3 +238,8 @@ Every decision made in this project, in order, with the reason. Updated and comm
 - **D163. The scan used the connected "sec vuln chk mcp" connector, not a confirmed mgraph.dev server.** Nothing in the connector's details names mgraph.dev. Source: session connector status and an MCP registry search.
 - **D164. The review was done by Claude with the scanner's `get_review_plan` instructions, and the findings went through `submit_findings`.** The client does not support MCP sampling, so `scan_python_source` failed. Only the two files with findings were sent to `submit_findings`.
 - **D165. The findings are recorded but not fixed in this prompt.** The user asked only for a scan.
+
+## Prompt 25 — Fix the case bypass in the block list
+
+- **D166. `is_blocked` compares names with `casefold()`, on every disk.** On a case-insensitive disk (the macOS default), `.GIT` is the `.git` folder, so the lowercase-only check let the agent write git hooks and read `.ENV` files. The check also applies on case-sensitive disks: names such as `.GIT` or `.ENV` have no good use in a workspace. Source: the security scan of prompt 24.
+- **D167. `.env.example` stays allowed in any case (`.ENV.EXAMPLE` too), because it is the same name without case.**

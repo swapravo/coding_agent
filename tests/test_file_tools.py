@@ -63,6 +63,14 @@ def test_env_and_git_paths_are_blocked(workspace):
     assert not run_tool("write_file", {"path": ".env.example", "content": "KEY="}).is_error
 
 
+@pytest.mark.parametrize("path", [".GIT/hooks/pre-commit", ".Git/config", "sub/.gIt/HEAD", ".ENV", ".Env.local", ".env.EXAMPLE.bak"])
+def test_blocked_names_ignore_case(workspace, path):
+    (workspace / ".git" / "hooks").mkdir(parents=True)
+    result = run_tool("write_file", {"path": path, "content": "x", "overwrite": True})
+    assert result.is_error and "access denied" in result.content
+    assert not (workspace / ".git" / "hooks" / "pre-commit").exists()
+
+
 def test_read_offset_and_limit(workspace):
     (workspace / "big.txt").write_text("\n".join(f"row {i}" for i in range(1, 11)))
     result = run_tool("read_file", {"path": "big.txt", "offset": 4, "limit": 3})

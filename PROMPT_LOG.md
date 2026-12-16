@@ -306,3 +306,13 @@ Every prompt given in this project, recorded verbatim, in order, with what it pr
 **Produced:**
 - A security review of `coding_agent/` with the "sec vuln chk mcp" connector. Sampling is not available in this client, so the review followed the scanner's `get_review_plan` instructions, and the findings went through `submit_findings`.
 - Findings: (1) `tools/paths.py` `is_blocked` compares `.git` and `.env` case-sensitively, so `.GIT/...` and `.ENV` pass on a case-insensitive disk (default macOS); checked with a test. (2) `tools/ast_tools.py` `run_tests` runs model-written code with no sandbox, and its secret filter only looks at variable names. No code changed.
+
+## 25. Fix the case bypass
+
+**Prompt:**
+
+> Fix the bypass
+
+**Produced:**
+- `coding_agent/tools/paths.py`: `is_blocked` compares `.git` and `.env` names without case (`casefold`).
+- `tests/test_file_tools.py`: `test_blocked_names_ignore_case` (`.GIT/hooks/pre-commit`, `.Git/config`, `sub/.gIt/HEAD`, `.ENV`, `.Env.local`, `.env.EXAMPLE.bak`). Without the fix, 5 of the 6 cases fail.
