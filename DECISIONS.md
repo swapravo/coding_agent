@@ -288,3 +288,10 @@ Every decision made in this project, in order, with the reason. Updated and comm
 - **D184. The vault is in `graphify-out/obsidian`, which git ignores.** It is generated, the same as the rest of `graphify-out`, and the other project's vault is in the same place. A refresh replaces the notes but keeps `.obsidian/`, so Obsidian's open tabs and settings stay.
 - **D185. The graph view colours notes by the folder in each note's `source_file` property:** tests green, `coding_agent/durable` (Temporal) purple, the rest of `coding_agent` blue, prompts orange, examples teal, the logs and docs yellow. Notes without a folder (communities, the canvas) stay grey.
 - **D186. Obsidian's command line is still off, so the vault was opened through the app's own Open folder as vault dialog,** with computer use. I did not write to Obsidian's vault list file. The macOS folder picker needed full-screen control, which the user approved for that step; control was given back after it.
+
+## Prompt 32 — Metrics with OpenTelemetry and Langfuse
+
+- **D187. Plan first, no code yet,** as with Temporal: the prompt asks for the list of metrics.
+- **D188. One instrumentation: OpenTelemetry spans sent over OTLP to Langfuse.** Langfuse takes OTLP directly, so there is no second SDK in the loop, and any other OpenTelemetry backend can read the same spans.
+- **D189. Ten metrics:** model call timing, tool calls, tokens, cost, errors and retries by kind, turns and stop reasons, quality gate results, context size, run outcome and wall-clock, and all of these grouped by prompt version (`spec_hash`) and model. Each one maps to data the loop or the event log already has.
+- **D190. Open for the user: Langfuse Cloud or self-hosted, and whether full prompt and response text goes into traces.** Traces would hold prompts, PRDs and code.

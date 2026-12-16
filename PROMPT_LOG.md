@@ -397,3 +397,17 @@ Mid-turn messages:
 - Rebuilt this repo's graphify graph from the code (it was behind by a few commits).
 - `scripts/export_obsidian.py`: writes the graph as an Obsidian vault in `graphify-out/obsidian` (about 1,240 notes and a canvas), without the vendored design library, with named communities and the graph view coloured by folder. Run it again to refresh the notes; `--rebuild` updates the graph first.
 - Opened the vault in Obsidian (File > Open Vault > Open folder as vault) and showed the graph view.
+
+## 32. Metrics with OpenTelemetry and Langfuse
+
+**Prompt:**
+
+> now lets use opentelemetry and langfuse to find metrics that we need to look for. -- these can be
+>
+> 1. model call run timings
+> 2. model tool calls
+> 3. tokens burnt
+> 4. what else? make a concise list of 5-10 items.
+
+**Produced:**
+- `docs/OBSERVABILITY_PLAN.md`: the trace shape (run → agent → model turn, tool, checks) and a list of 10 metrics, each with where the data comes from today and why it matters. Plan only; nothing is instrumented.
